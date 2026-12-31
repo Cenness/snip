@@ -263,13 +263,11 @@ func (c *Canvas) StrokeLine(ax, ay, bx, by, width float64, col uint32) {
 	}
 }
 
-// ArrowHead draws a rounded, open arrow head whose tip is (tx, ty) and that points along (ux, uy).
+// ArrowHead draws a filled arrow head whose tip is (tx, ty) and that points along (ux, uy).
 func (c *Canvas) ArrowHead(tx, ty, ux, uy, length, halfWidth float64, col uint32) {
 	nx, ny := -uy, ux
 	bx, by := tx-ux*length, ty-uy*length
-	armWidth := math.Max(1, halfWidth*0.52)
-	c.StrokeLine(tx, ty, bx+nx*halfWidth, by+ny*halfWidth, armWidth, col)
-	c.StrokeLine(tx, ty, bx-nx*halfWidth, by-ny*halfWidth, armWidth, col)
+	c.FillPolygon([]Pt{{tx, ty}, {bx + nx*halfWidth, by + ny*halfWidth}, {bx - nx*halfWidth, by - ny*halfWidth}}, col)
 }
 
 // Arrow draws a line from a to b with an arrow head at b. Endpoints are snapped to pixel centers.
@@ -291,15 +289,26 @@ func (c *Canvas) Arrow(ax, ay, bx, by, width float64, col uint32) {
 	}
 	nx, ny := -uy, ux
 	shaftBaseX, shaftBaseY := bx-ux*hl, by-uy*hl
-	startHalfWidth := math.Max(0.5, width*0.2)
-	endHalfWidth := math.Max(width*1.2, 3)
+	shaftHalfWidth := math.Max(width*1.2, 3)
 	c.FillPolygon([]Pt{
-		{ax + nx*startHalfWidth, ay + ny*startHalfWidth},
-		{shaftBaseX + nx*endHalfWidth, shaftBaseY + ny*endHalfWidth},
-		{shaftBaseX - nx*endHalfWidth, shaftBaseY - ny*endHalfWidth},
-		{ax - nx*startHalfWidth, ay - ny*startHalfWidth},
+		{ax, ay},
+		{shaftBaseX - nx*shaftHalfWidth, shaftBaseY - ny*shaftHalfWidth},
+		{shaftBaseX - nx*hw, shaftBaseY - ny*hw},
+		{bx, by},
 	}, col)
-	c.ArrowHead(bx, by, ux, uy, hl, hw, col)
+	c.FillPolygon([]Pt{
+		{ax, ay},
+		{shaftBaseX + nx*shaftHalfWidth, shaftBaseY + ny*shaftHalfWidth},
+		{shaftBaseX + nx*hw, shaftBaseY + ny*hw},
+		{bx, by},
+	}, shadeArrowColor(col))
+}
+
+func shadeArrowColor(col uint32) uint32 {
+	return col&0xFF000000 |
+		((col>>16)&255)*220/255<<16 |
+		((col>>8)&255)*220/255<<8 |
+		(col&255)*220/255
 }
 
 // SnapLine constrains the end point so the line angle is a multiple of 45 degrees.
