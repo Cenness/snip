@@ -318,8 +318,18 @@ func drawToolIcon(c *Canvas, tool Tool, x, y, size float64, col uint32, t *Toolb
 		c.FillPolygon(pts, col)
 	case ToolArrow:
 		ax, ay, bx, by := x+3.5*k+0.5, y+12.5*k+0.5, x+12.5*k+0.5, y+3.5*k+0.5
-		c.StrokeLine(ax, ay, bx, by, lw, col)
-		c.ArrowHead(bx, by, 0.7071, -0.7071, 6.5*k, 3.2*k, col)
+		dx, dy := bx-ax, by-ay
+		dl := math.Hypot(dx, dy)
+		ux, uy := dx/dl, dy/dl
+		nx, ny := -uy, ux
+		shaftX, shaftY := bx-ux*6.5*k, by-uy*6.5*k
+		c.FillPolygon([]Pt{
+			{ax + nx*0.65*k, ay + ny*0.65*k},
+			{shaftX + nx*2.1*k, shaftY + ny*2.1*k},
+			{shaftX - nx*2.1*k, shaftY - ny*2.1*k},
+			{ax - nx*0.65*k, ay - ny*0.65*k},
+		}, col)
+		c.ArrowHead(bx, by, ux, uy, 6.5*k, 3.2*k, col)
 	case ToolLine:
 		ln(3.5, 12.5, 12.5, 3.5, lw)
 	case ToolRect:

@@ -263,11 +263,19 @@ func (c *Canvas) StrokeLine(ax, ay, bx, by, width float64, col uint32) {
 	}
 }
 
-// ArrowHead draws a filled triangular arrow head whose tip is (tx, ty) and that points along (ux, uy).
+// ArrowHead draws a flared, notched arrow head whose tip is (tx, ty) and that points along (ux, uy).
 func (c *Canvas) ArrowHead(tx, ty, ux, uy, length, halfWidth float64, col uint32) {
 	nx, ny := -uy, ux
 	bx, by := tx-ux*length, ty-uy*length
-	c.FillPolygon([]Pt{{tx, ty}, {bx + nx*halfWidth, by + ny*halfWidth}, {bx - nx*halfWidth, by - ny*halfWidth}}, col)
+	innerX, innerY := bx-ux*length*0.28, by-uy*length*0.28
+	c.FillPolygon([]Pt{
+		{tx, ty},
+		{bx + nx*halfWidth, by + ny*halfWidth},
+		{innerX + nx*halfWidth*0.42, innerY + ny*halfWidth*0.42},
+		{bx - ux*length*0.48, by - uy*length*0.48},
+		{innerX - nx*halfWidth*0.42, innerY - ny*halfWidth*0.42},
+		{bx - nx*halfWidth, by - ny*halfWidth},
+	}, col)
 }
 
 // Arrow draws a line from a to b with an arrow head at b. Endpoints are snapped to pixel centers.
@@ -275,8 +283,8 @@ func (c *Canvas) Arrow(ax, ay, bx, by, width float64, col uint32) {
 	ax, ay, bx, by = ax+0.5, ay+0.5, bx+0.5, by+0.5
 	dx, dy := bx-ax, by-ay
 	l := math.Hypot(dx, dy)
-	hl := math.Max(8, 3*width)
-	hw := math.Max(4, 1.5*width)
+	hl := math.Max(10, 3.5*width)
+	hw := math.Max(5, 2*width)
 	if l < 1 {
 		c.StrokeLine(ax, ay, bx, by, width, col)
 		return
@@ -287,7 +295,16 @@ func (c *Canvas) Arrow(ax, ay, bx, by, width float64, col uint32) {
 		hl *= k
 		hw *= k
 	}
-	c.StrokeLine(ax, ay, bx-ux*hl, by-uy*hl, width, col)
+	nx, ny := -uy, ux
+	shaftBaseX, shaftBaseY := bx-ux*hl, by-uy*hl
+	startHalfWidth := math.Max(0.5, width*0.18)
+	endHalfWidth := math.Max(width*0.55, 2)
+	c.FillPolygon([]Pt{
+		{ax + nx*startHalfWidth, ay + ny*startHalfWidth},
+		{shaftBaseX + nx*endHalfWidth, shaftBaseY + ny*endHalfWidth},
+		{shaftBaseX - nx*endHalfWidth, shaftBaseY - ny*endHalfWidth},
+		{ax - nx*startHalfWidth, ay - ny*startHalfWidth},
+	}, col)
 	c.ArrowHead(bx, by, ux, uy, hl, hw, col)
 }
 
