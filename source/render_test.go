@@ -154,22 +154,25 @@ func TestShapesRenderPixels(t *testing.T) {
 	}
 }
 
-func TestArrowRendersTaperedShaftAndFilledTwoToneHead(t *testing.T) {
-	img := NewImg(128, 64)
+func TestArrowRendersTaperedShaftAndWingedTwoToneHead(t *testing.T) {
+	img := NewImg(160, 64)
 	c := NewCanvas(img)
 	const background, arrow = uint32(0xFF000000), uint32(0xFFFF7700)
-	c.Arrow(10, 30, 110, 30, 4, arrow)
+	c.Arrow(10, 30, 150, 30, 4, arrow)
 
-	if got := img.Pix[27*img.W+65]; got == background {
+	if got := img.Pix[27*img.W+90]; got == background {
 		t.Fatal("arrow shaft should taper wider toward the head")
 	}
-	if got := img.Pix[30*img.W+90]; got == background {
+	if got := img.Pix[30*img.W+120]; got == background {
 		t.Fatal("arrow head should be filled")
 	}
-	upper := img.Pix[24*img.W+90]
-	lower := img.Pix[36*img.W+90]
+	upper := img.Pix[24*img.W+125]
+	lower := img.Pix[36*img.W+125]
 	if upper != arrow || lower != shadeArrowColor(arrow) {
 		t.Fatalf("arrow head colors should be two-tone: upper=%08x lower=%08x", upper, lower)
+	}
+	if got := img.Pix[12*img.W+106]; got != arrow {
+		t.Fatalf("wing edge should extend with a rounded end: %08x", got)
 	}
 }
 

@@ -277,31 +277,39 @@ func (c *Canvas) Arrow(ax, ay, bx, by, width float64, col uint32) {
 	l := math.Hypot(dx, dy)
 	hl := math.Max(18, 11*width)
 	hw := math.Max(9, 4.5*width)
+	notchDepth := hl * 0.3
 	if l < 1 {
 		c.StrokeLine(ax, ay, bx, by, width, col)
 		return
 	}
 	ux, uy := dx/l, dy/l
-	if l < hl {
-		k := l / hl
+	if l < hl+notchDepth {
+		k := l / (hl + notchDepth)
 		hl *= k
 		hw *= k
+		notchDepth *= k
 	}
 	nx, ny := -uy, ux
-	shaftBaseX, shaftBaseY := bx-ux*hl, by-uy*hl
+	wingX, wingY := bx-ux*hl, by-uy*hl
+	shaftBaseX, shaftBaseY := wingX-ux*notchDepth, wingY-uy*notchDepth
 	shaftHalfWidth := math.Max(width*1.2, 3)
 	c.FillPolygon([]Pt{
 		{ax, ay},
 		{shaftBaseX - nx*shaftHalfWidth, shaftBaseY - ny*shaftHalfWidth},
-		{shaftBaseX - nx*hw, shaftBaseY - ny*hw},
+		{shaftBaseX, shaftBaseY},
+		{wingX - nx*hw, wingY - ny*hw},
 		{bx, by},
 	}, col)
 	c.FillPolygon([]Pt{
 		{ax, ay},
 		{shaftBaseX + nx*shaftHalfWidth, shaftBaseY + ny*shaftHalfWidth},
-		{shaftBaseX + nx*hw, shaftBaseY + ny*hw},
+		{shaftBaseX, shaftBaseY},
+		{wingX + nx*hw, wingY + ny*hw},
 		{bx, by},
 	}, shadeArrowColor(col))
+	armWidth := math.Max(1, hw*0.52)
+	c.StrokeLine(bx, by, wingX-nx*hw, wingY-ny*hw, armWidth, col)
+	c.StrokeLine(bx, by, wingX+nx*hw, wingY+ny*hw, armWidth, shadeArrowColor(col))
 }
 
 func shadeArrowColor(col uint32) uint32 {
