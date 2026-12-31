@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: source/go.mod
+          cache-dependency-path: source/go.sum
+
+      - name: Run tests
+        working-directory: source
+        run: go test ./...
+
+      - name: Build Windows application
+        working-directory: source
+        run: |
+          mkdir -p ../dist
+          GOOS=windows GOARCH=amd64 go build -trimpath -o ../dist/snip.exe .

@@ -1,0 +1,43 @@
+name: Windows release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: source/go.mod
+          cache-dependency-path: source/go.sum
+
+      - name: Run tests
+        working-directory: source
+        run: go test ./...
+
+      - name: Build Windows application
+        working-directory: source
+        run: |
+          mkdir -p ../dist
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../dist/snip.exe .
+
+      - name: Package release archive
+        run: |
+          cp LICENSE dist/LICENSE
+          cd dist
+          zip -9 snip-windows-amd64.zip snip.exe LICENSE
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/snip-windows-amd64.zip --verify-tag --generate-notes

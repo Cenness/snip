@@ -1,0 +1,232 @@
+package main
+
+import (
+	"image"
+	"image/png"
+	"math"
+	"os"
+	"testing"
+)
+
+// syntheticScreen builds a fake "screenshot": a light window with colored blocks and text bars.
+func syntheticScreen(w, h int) *Img {
+	img := NewImg(w, h)
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			var c uint32
+			switch {
+			case x < 120:
+				c = 0xFF2B579A // dark blue sidebar
+			case y < 40:
+				c = 0xFF1F1F1F // title bar
+			default:
+				c = 0xFFF4F4F4
+			}
+			if x >= 140 && x < 640 && y >= 60 && y < 200 {
+				c = 0xFFFFD966 // yellow card
+			}
+			if x >= 660 && x < 980 && y >= 60 && y < 200 {
+				c = 0xFFD9EAD3 // green card
+			}
+			// text-like bars
+			if x >= 140 && x < 600 && y >= 240 && y < 520 && (y%24) < 8 && (x-140)%5 != 0 {
+				c = 0xFF303030
+			}
+			img.Pix[y*w+x] = c
+		}
+	}
+	return img
+}
+
+func writePNG(t *testing.T, img *Img, path string) {
+	t.Helper()
+	m := image.NewNRGBA(image.Rect(0, 0, img.W, img.H))
+	for i, p := range img.Pix {
+		m.Pix[4*i+0] = byte(p >> 16)
+		m.Pix[4*i+1] = byte(p >> 8)
+		m.Pix[4*i+2] = byte(p)
+		m.Pix[4*i+3] = 0xFF
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := png.Encode(f, m); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func sampleAnnnotations() []*Annotation {
+	pts := []Pt{}
+	for i := 0; i <= 60; i++ {
+		pts = append(pts, Pt{150 + float64(i)*5, 560 + 25*math.Sin(float64(i)/5)})
+	}
+	return []*Annotation{
+		{Kind: KindArrow, X0: 160, Y0: 130, X1: 420, Y1: 150, Width: 4, Color: 0xFFFF4000},
+		{Kind: KindLine, X0: 450, Y0: 130, X1: 620, Y1: 130, Width: 2, Color: 0xFF0078D7},
+		{Kind: KindRect, X0: 700, Y0: 90, X1: 960, Y1: 180, Width: 4, Color: 0xFFFF4000, Fill: true},
+		{Kind: KindEllipse, X0: 160, Y0: 250, X1: 420, Y1: 330, Width: 3, Color: 0xFF00A300, Dim: true},
+		{Kind: KindPen, Points: pts, Width: 5, Color: 0xFF8E44AD},
+		{Kind: KindText, X0: 470, Y0: 240, X1: 600, Y1: 260, Text: "Hello text", Width: 2, Color: 0xFF000000},
+		{Kind: KindCallout, TX: 660, TY: 300, AX: 720, AY: 360, QX: 1, QY: 1, X0: 720, Y0: 360, X1: 900, Y1: 400, Text: "see this", Width: 2, Color: 0xFFFF4000, Pad: 4},
+		{Kind: KindPixelate, X0: 700, Y0: 420, X1: 900, Y1: 500, PixSize: 6, Color: 0},
+		{Kind: KindRect, X0: 150, Y0: 420, X1: 640, Y1: 520, Width: 3, Color: 0xFFE81123, Dim: true},
+	}
+}
+
+func TestRenderFrame(t *testing.T) {
+	if os.Getenv("SNIP_RENDER") == "" {
+		t.Skip("set SNIP_RENDER=1 to write preview PNGs")
+	}
+	os.MkdirAll("/tmp/render", 0o755)
+	w, h := 1000, 640
+	base := syntheticScreen(w, h)
+	dim := make([]uint32, len(base.Pix))
+	DimCopy(dim, base.Pix, 140)
+	anns := sampleAnnnotations()
+
+	ui := NewFont("Segoe UI", 12, false, 0)
+	icon := NewFont("Segoe UI", 12, true, 0)
+	text := NewFont("Segoe UI", 18, false, 0)
+	var tb Toolbar
+	tb.Min, tb.Max, tb.Value = 1, 10, 4
+	tb.Color = 0xFFFF4000
+	tb.Active = ToolRect
+	tb.Hover = 1
+	tb.Layout(1, ui, icon)
+	sel := Rect{50, 40, 950, 600}
+	tb.Place(sel, true, Rect{0, 0, w, h}, Rect{0, 0, w, h})
+
+	frame := NewImg(w, h)
+	c := NewCanvas(frame)
+	opts := DrawOpts{DimFactor: 128, FillAlpha: 255, CalloutBg: 0xF0FFFFFF, CalloutBorder: 2, Font: text}
+	var cache DimCache
+	ComposeFrame(c, base.Pix, dim, w, sel, true, anns, nil, &opts, &cache, 7, false, 6, ui, &tb)
+	writePNG(t, frame, "/tmp/render/frame.png")
+
+	// second frame must hit the cache (same content) and produce an identical image
+	frame2 := NewImg(w, h)
+	c2 := NewCanvas(frame2)
+	ComposeFrame(c2, base.Pix, dim, w, sel, true, anns, nil, &opts, &cache, -1, true, 6, ui, &tb)
+	writePNG(t, frame2, "/tmp/render/frame2.png")
+
+	exp := RenderExport(base.Pix, w, h, sel, anns, &opts)
+	if exp == nil || exp.W != sel.W() || exp.H != sel.H() {
+		t.Fatalf("bad export size: %+v", exp)
+	}
+	writePNG(t, exp, "/tmp/render/export.png")
+
+	full := RenderExport(base.Pix, w, h, Rect{0, 0, w, h}, anns, &opts)
+	writePNG(t, full, "/tmp/render/export_full.png")
+
+	data, err := EncodePNG(exp)
+	if err != nil || len(data) == 0 {
+		t.Fatalf("EncodePNG: %v", err)
+	}
+}
+
+func TestShapesRenderPixels(t *testing.T) {
+	img := NewImg(64, 64)
+	c := NewCanvas(img)
+	c.StrokeLine(8.5, 8.5, 56.5, 8.5, 1, 0xFFFFFFFF)
+	if img.Pix[8*64+20] != 0xFFFFFFFF {
+		t.Fatalf("1px line should be crisp: %08x", img.Pix[8*64+20])
+	}
+	if img.Pix[7*64+20] != 0xFF000000 || img.Pix[9*64+20] != 0xFF000000 {
+		t.Fatalf("1px line must not bleed: %08x %08x", img.Pix[7*64+20], img.Pix[9*64+20])
+	}
+	c.StrokeRectIn(Rect{10, 20, 30, 40}, 0, 1, 0xFFFF0000)
+	if img.Pix[20*64+15] != 0xFFFF0000 || img.Pix[39*64+15] != 0xFFFF0000 {
+		t.Fatalf("rect border should be inside: %08x", img.Pix[20*64+15])
+	}
+	if img.Pix[21*64+15] != 0xFF000000 {
+		t.Fatalf("rect interior should be untouched: %08x", img.Pix[21*64+15])
+	}
+	c.FillRect(Rect{40, 40, 50, 50}, 0x80FF0000)
+	p := img.Pix[45*64+45]
+	if byte(p>>16) <= byte(p&0xFF)+100 {
+		t.Fatalf("semi-transparent fill wrong: %08x", p)
+	}
+	c.Pixelate(Rect{0, 0, 64, 64}, 16)
+	if img.Pix[0] != img.Pix[5*64+5] {
+		t.Fatal("pixelate block should be uniform")
+	}
+}
+
+func TestSnapLine(t *testing.T) {
+	cases := []struct{ x0, y0, x1, y1, ex, ey float64 }{
+		{0, 0, 100, 10, 100, 0},    // nearly horizontal -> horizontal
+		{0, 0, 10, 100, 0, 100},    // nearly vertical -> vertical
+		{0, 0, 100, 100, 100, 100}, // diagonal
+		{0, 0, 100, 60, 60, 60},    // 31 degrees -> diagonal
+	}
+	for _, c := range cases {
+		x, y := SnapLine(c.x0, c.y0, c.x1, c.y1)
+		if x != c.ex || y != c.ey {
+			t.Errorf("SnapLine(%v) = %v,%v want %v,%v", c, x, y, c.ex, c.ey)
+		}
+	}
+}
+
+func TestHitAndMove(t *testing.T) {
+	a := &Annotation{Kind: KindArrow, X0: 10, Y0: 10, X1: 100, Y1: 50, Width: 4}
+	if !a.Hit(55, 30) {
+		t.Fatal("point on arrow should hit")
+	}
+	if a.Hit(55, 5) {
+		t.Fatal("point far from arrow must not hit")
+	}
+	r := &Annotation{Kind: KindRect, X0: 10, Y0: 10, X1: 100, Y1: 50, Width: 4}
+	if !r.Hit(10, 30) || r.Hit(50, 30) {
+		t.Fatal("outline rect: only the border should hit")
+	}
+	r.MoveBy(5, 7)
+	if r.X0 != 15 || r.Y1 != 57 {
+		t.Fatalf("move failed: %+v", r)
+	}
+	if a.Degenerate() {
+		t.Fatal("arrow is not degenerate")
+	}
+	if !(&Annotation{Kind: KindArrow, X0: 1, Y0: 1, X1: 2, Y1: 1}).Degenerate() {
+		t.Fatal("tiny arrow should be degenerate")
+	}
+}
+
+func TestWithAlpha(t *testing.T) {
+	if withAlpha(0x80FF0000, 255) != 0x80FF0000 {
+		t.Fatal("alpha 255 should keep color alpha")
+	}
+	if withAlpha(0x80FF0000, 128)>>24 != 0x40 {
+		t.Fatalf("alpha combine: %08x", withAlpha(0x80FF0000, 128))
+	}
+}
+
+// TestOffsetCanvasMatchesFull is a regression test: drawing through a cropped (offset) canvas
+// must produce exactly the same pixels as the corresponding region of a full render.
+func TestOffsetCanvasMatchesFull(t *testing.T) {
+	w, h := 200, 120
+	base := syntheticScreen(w, h)
+	anns := sampleAnnnotations()
+	// scale the sample shapes down into the small image
+	for _, a := range anns {
+		a.X0, a.Y0, a.X1, a.Y1 = a.X0/5, a.Y0/5, a.X1/5, a.Y1/5
+		for i := range a.Points {
+			a.Points[i] = Pt{a.Points[i].X / 5, a.Points[i].Y / 5}
+		}
+		a.AX, a.AY, a.TX, a.TY = a.AX/5, a.AY/5, a.TX/5, a.TY/5
+	}
+	opts := DrawOpts{DimFactor: 128, FillAlpha: 255, CalloutBg: 0xF0FFFFFF, CalloutBorder: 2, Font: NewFont("x", 10, false, 0)}
+	full := RenderExport(base.Pix, w, h, Rect{0, 0, w, h}, anns, &opts)
+	region := Rect{20, 10, 180, 100}
+	part := RenderExport(base.Pix, w, h, region, anns, &opts)
+	for y := 0; y < region.H(); y++ {
+		for x := 0; x < region.W(); x++ {
+			a := full.Pix[(region.Y0+y)*w+region.X0+x]
+			b := part.Pix[y*region.W()+x]
+			if a != b {
+				t.Fatalf("mismatch at %d,%d: full=%08x part=%08x", x, y, a, b)
+			}
+		}
+	}
+}

@@ -1,0 +1,60 @@
+# snip
+
+`snip` is a lightweight region screenshot and annotation tool for Windows 10 and
+later. Press **Alt+1** to capture a region, annotate it, then save a PNG, copy
+it, or upload it over SFTP and copy the generated link.
+
+## UI previews
+
+These previews are rendered from sample data by the editor's renderer. The
+desktop content is synthetic; the toolbar and annotation UI are from the app.
+
+| Editor | Selection size |
+| --- | --- |
+| <img src="docs/images/editor-preview.png" width="480" alt="Editor toolbar, selection, and annotations"> | <img src="docs/images/selection-size-preview.png" width="480" alt="Selection size label"> |
+
+## Use
+
+1. Run `snip.exe`. On first launch, it creates `config.yaml` beside the
+   executable.
+2. Press **Alt+1** (or click the tray icon) and drag to select a region.
+3. Choose a tool from the toolbar and annotate the selection. Hold **Shift**
+   to snap lines/arrows to straight angles or make rectangles/ellipses square
+   or circular. Hold **Alt** to dim the surroundings where supported, or
+   **Ctrl** to fill rectangles and ellipses.
+4. Press **Enter** or double-click inside the selection to confirm. With SFTP
+   configured, snip uploads a PNG and copies its link; otherwise it copies the
+   image. Use **Save** to save a PNG, or **Esc** to cancel.
+
+Available tools: select, arrow, line, rectangle, ellipse, pen, text, text with
+arrow, pixelate, and crop. Right-click for undo/redo and other actions.
+
+## Configuration
+
+Edit the generated `config.yaml` beside `snip.exe`; changes take effect after
+restart. The file documents all settings and defaults. In particular:
+
+- `hotkey` sets the global capture shortcut (default `Alt+1`).
+- `link_template` controls the copied upload URL. `$1` is the generated file
+  name without an extension; `$2` includes `.png`.
+- `sftp.host`, `sftp.user`, and `sftp.remote_dir` enable uploads. Use an
+  OpenSSH private key (`sftp.private_key`), the default
+  `%USERPROFILE%\.ssh\id_ed25519`, or the Windows OpenSSH agent. Host keys are
+  checked against `known_hosts`; trusting new hosts automatically is disabled
+  by default.
+- SSH algorithm preferences include post-quantum hybrid ML-KEM key exchange
+  and ML-DSA host keys where supported. Classic algorithms remain as
+  compatibility fallbacks; remove them from the configured lists to require
+  post-quantum algorithms.
+
+Screenshots are output as PNG only. Saved files default to the Pictures folder.
+
+## Build and test
+
+Requires the Go version specified in [`source/go.mod`](source/go.mod).
+
+```sh
+cd source
+go test ./...
+GOOS=windows GOARCH=amd64 go build -o ../dist/snip.exe .
+```
