@@ -73,11 +73,12 @@ type editor struct {
 	iconFont     *Font
 	calloutBrush hbrush
 
-	sel    Rect
-	hasSel bool
-	tool   Tool
-	color  uint32
-	size   int
+	sel          Rect
+	hasSel       bool
+	toolbarReady bool
+	tool         Tool
+	color        uint32
+	size         int
 
 	anns   []*Annotation
 	undo   [][]*Annotation
@@ -110,10 +111,17 @@ type editor struct {
 
 // --- window procedure ---
 
-func editorWndProc(h hwnd, m uint32, wp, lp uintptr) uintptr {
+func editorWndProc(h hwnd, m uint32, wp, lp uintptr) (result uintptr) {
 	defer func() {
 		if r := recover(); r != nil {
 			logf("editor panic: %v", r)
+			if m == wmCreate {
+				if e := editors[h]; e != nil {
+					e.releaseResources()
+					e.app = nil
+				}
+				result = ^uintptr(0)
+			}
 		}
 	}()
 	e := editors[h]
@@ -126,6 +134,8 @@ func editorWndProc(h hwnd, m uint32, wp, lp uintptr) uintptr {
 			activeEditor = e
 			if err := e.onCreate(); err != nil {
 				logf("editor init failed: %v", err)
+				e.releaseResources()
+				e.app = nil
 				return ^uintptr(0)
 			}
 			return 0
@@ -216,9 +226,13 @@ func (e *editor) handle(m uint32, wp, lp uintptr) uintptr {
 // --- lifecycle ---
 
 func (e *editor) onCreate() error {
-	e.scale = float64(dpiForWindow(e.hwnd)) / 96
+	dpi := dpiForWindow(e.hwnd)
+	e.scale = float64(dpi) / 96
 	if e.scale <= 0 {
 		e.scale = 1
+	}
+	if client, ok := getClientRect(e.hwnd); ok {
+		logf("editor capture=%dx%d client=%dx%d dpi=%d", e.img.W, e.img.H, client.W(), client.H(), dpi)
 	}
 	e.frameDC = createCompatibleDC(0)
 	bmp, ptr, err := createDIB(e.img.W, e.img.H, e.frameDC)
@@ -256,15 +270,31 @@ func (e *editor) rebuildDim() {
 
 func (e *editor) onDestroy() {
 	e.commitEdit()
+	res := e.result
+	app := e.app
+	e.releaseResources()
+	e.app = nil
+	if res != nil && app != nil {
+		app.onCaptureDone(res)
+	}
+}
+
+func (e *editor) releaseResources() {
 	delete(editors, e.hwnd)
 	if activeEditor == e {
 		activeEditor = nil
 	}
 	if e.frameDC != 0 {
-		selectObject(e.frameDC, e.frameOld)
-		deleteObject(hgdiobj(e.frameBmp))
+		if e.frameOld != 0 {
+			selectObject(e.frameDC, e.frameOld)
+		}
+		if e.frameBmp != 0 {
+			deleteObject(hgdiobj(e.frameBmp))
+		}
 		deleteDC(e.frameDC)
 		e.frameDC = 0
+		e.frameBmp = 0
+		e.frameOld = 0
 	}
 	e.textFont.Close()
 	e.uiFont.Close()
@@ -272,12 +302,6 @@ func (e *editor) onDestroy() {
 	if e.calloutBrush != 0 {
 		deleteObject(hgdiobj(e.calloutBrush))
 		e.calloutBrush = 0
-	}
-	res := e.result
-	app := e.app
-	e.app = nil
-	if res != nil && app != nil {
-		app.onCaptureDone(res)
 	}
 }
 
@@ -333,8 +357,12 @@ func (e *editor) render() {
 	w, h := e.img.W, e.img.H
 	c := &Canvas{pix: e.framePix, w: w, h: h}
 	opts := e.drawOpts()
+	var tb *Toolbar
+	if e.toolbarReady {
+		tb = &e.tb
+	}
 	ComposeFrame(c, e.img.Pix, e.dim, w, e.sel, e.hasSel, e.anns, e.cur, &opts, &e.dimCache, e.selAnn,
-		e.dragMode == dragSelect || e.dragMode == dragResize, e.handleSize(), e.uiFont, &e.tb)
+		e.dragMode == dragSelect || e.dragMode == dragResize, e.uiFont, tb)
 	// tool previews
 	switch e.dragMode {
 	case dragText:
@@ -348,7 +376,7 @@ func (e *editor) render() {
 		}
 	}
 	// the previews above are drawn after the toolbar: redraw the toolbar so it stays on top
-	if e.dragMode == dragText || e.dragMode == dragCrop {
+	if e.toolbarReady && (e.dragMode == dragText || e.dragMode == dragCrop) {
 		e.tb.Draw(c)
 	}
 	e.dirty = false
@@ -417,17 +445,19 @@ func (e *editor) onDown(x, y int) {
 	e.commitEdit()
 	setFocus(e.hwnd)
 	e.curX, e.curY = x, y
+	e.startX, e.startY = x, y
 
-	if e.tb.Tab.Contains(x, y) {
+	if e.toolbarReady && e.tb.Tab.Contains(x, y) {
 		e.dragMode = dragToolbar
-		e.startX, e.startY = x, y
 		e.offX, e.offY = e.tb.Rect.X0, e.tb.Rect.Y0
 		e.markChanged()
 		return
 	}
-	if idx := e.tb.ItemAt(x, y); idx >= 0 {
-		e.onItemClick(idx, x, y)
-		return
+	if e.toolbarReady {
+		if idx := e.tb.ItemAt(x, y); idx >= 0 {
+			e.onItemClick(idx, x, y)
+			return
+		}
 	}
 	if e.hasSel && !e.sel.Empty() {
 		if h := HandleAt(e.sel, e.handleSize(), x, y); h >= 0 {
@@ -437,7 +467,6 @@ func (e *editor) onDown(x, y int) {
 			return
 		}
 	}
-	e.startX, e.startY = x, y
 	switch e.tool {
 	case ToolSelect:
 		if i := e.annAt(x, y); i >= 0 {
@@ -479,7 +508,7 @@ func (e *editor) onMouseMove(x, y int) {
 	switch e.dragMode {
 	case dragNone:
 		hover := -1
-		if !e.tb.Tab.Contains(x, y) {
+		if e.toolbarReady && !e.tb.Tab.Contains(x, y) {
 			hover = e.tb.ItemAt(x, y)
 		}
 		if hover != e.tb.Hover {
@@ -569,6 +598,8 @@ func (e *editor) onUp(x, y int) {
 		if e.sel.W() < 2 || e.sel.H() < 2 {
 			e.hasSel = false
 			e.sel = Rect{}
+		} else {
+			e.toolbarReady = true
 		}
 		e.tb.manual = false
 		e.tb.Place(e.sel, e.hasSel, e.primary, e.screenRect())
@@ -597,7 +628,7 @@ func (e *editor) onUp(x, y int) {
 }
 
 func (e *editor) onDoubleClick(x, y int) {
-	if e.tb.Tab.Contains(x, y) || e.tb.ItemAt(x, y) >= 0 {
+	if e.toolbarReady && (e.tb.Tab.Contains(x, y) || e.tb.ItemAt(x, y) >= 0) {
 		return
 	}
 	if e.tool == ToolSelect {
@@ -1183,7 +1214,7 @@ func (e *editor) onKey(vk uint32) {
 func (e *editor) currentCursor() hcursor {
 	x, y := e.mouseX, e.mouseY
 	arrow := loadCursor(32512)
-	if e.tb.Tab.Contains(x, y) || e.tb.ItemAt(x, y) >= 0 {
+	if e.toolbarReady && (e.tb.Tab.Contains(x, y) || e.tb.ItemAt(x, y) >= 0) {
 		return arrow
 	}
 	if e.dragMode == dragMoveSel || e.dragMode == dragToolbar {

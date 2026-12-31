@@ -28,4 +28,4 @@ jobs:
         working-directory: source
         run: |
           mkdir -p ../dist
-          GOOS=windows GOARCH=amd64 go build -trimpath -o ../dist/snip.exe .
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-H=windowsgui" -o ../dist/snip.exe .

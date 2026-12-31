@@ -72,7 +72,9 @@ func appWndProc(h hwnd, m uint32, wp, lp uintptr) uintptr {
 
 func runWindows(cfg *Config, cfgPath string, created bool) int {
 	runtime.LockOSThread()
-	enablePerMonitorV2()
+	if !enablePerMonitorV2() {
+		logf("could not set per-monitor DPI awareness")
+	}
 
 	app := &App{cfg: cfg, cfgPath: cfgPath, uploader: NewUploader(cfg.SFTP)}
 	app.hotkeyLabel = cfg.Hotkey

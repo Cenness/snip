@@ -29,15 +29,10 @@ func HandleAt(sel Rect, hs, x, y int) int {
 	return -1
 }
 
-// DrawSelection draws the selection border and handles.
-func DrawSelection(c *Canvas, sel Rect, hs int) {
+// DrawSelection draws the selection border.
+func DrawSelection(c *Canvas, sel Rect) {
 	c.StrokeRectPx(sel.Inflate(1), 0xFF000000)
 	c.StrokeRectPx(sel, 0xFFFFFFFF)
-	rs := handleRects(sel, hs)
-	for i := range rs {
-		c.FillRect(rs[i].Inflate(1), 0xFF000000)
-		c.FillRect(rs[i], 0xFFFFFFFF)
-	}
 }
 
 // DrawSizeLabel draws a "W × H" label below the bottom-right corner of r.
@@ -75,7 +70,7 @@ type DimCache struct {
 // selection, annotations, selection overlay and toolbar. It is the single code path used
 // for the live view, so tests exercise exactly what the application draws.
 func ComposeFrame(c *Canvas, base, dim []uint32, w int, sel Rect, hasSel bool, anns []*Annotation,
-	cur *Annotation, opts *DrawOpts, cache *DimCache, selAnn int, showSize bool, hs int, uiFont *Font, tb *Toolbar) {
+	cur *Annotation, opts *DrawOpts, cache *DimCache, selAnn int, showSize bool, uiFont *Font, tb *Toolbar) {
 	renderBaseRows(c.pix, base, dim, w, sel, hasSel && !sel.Empty())
 	cacheOK := true
 	draw := func(a *Annotation) {
@@ -93,7 +88,7 @@ func ComposeFrame(c *Canvas, base, dim []uint32, w int, sel Rect, hasSel bool, a
 		draw(cur)
 	}
 	if hasSel && !sel.Empty() {
-		DrawSelection(c, sel, hs)
+		DrawSelection(c, sel)
 		if showSize {
 			DrawSizeLabel(c, uiFont, sel, Rect{0, 0, w, len(c.pix) / w})
 		}

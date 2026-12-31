@@ -30,7 +30,7 @@ jobs:
         working-directory: source
         run: |
           mkdir -p ../dist
-          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../dist/snip.exe .
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -H=windowsgui" -o ../dist/snip.exe .
 
       - name: Package release archive
         run: |

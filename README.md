@@ -56,5 +56,9 @@ Requires the Go version specified in [`source/go.mod`](source/go.mod).
 ```sh
 cd source
 go test ./...
-GOOS=windows GOARCH=amd64 go build -o ../dist/snip.exe .
+mkdir -p ../dist
+GOOS=windows GOARCH=amd64 go build -ldflags="-H=windowsgui" -o ../dist/snip.exe .
 ```
+
+The build uses the Windows GUI subsystem, so starting `snip.exe` does not open
+a console window.

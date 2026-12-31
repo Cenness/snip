@@ -102,13 +102,13 @@ func TestRenderFrame(t *testing.T) {
 	c := NewCanvas(frame)
 	opts := DrawOpts{DimFactor: 128, FillAlpha: 255, CalloutBg: 0xF0FFFFFF, CalloutBorder: 2, Font: text}
 	var cache DimCache
-	ComposeFrame(c, base.Pix, dim, w, sel, true, anns, nil, &opts, &cache, 7, false, 6, ui, &tb)
+	ComposeFrame(c, base.Pix, dim, w, sel, true, anns, nil, &opts, &cache, 7, false, ui, &tb)
 	writePNG(t, frame, "/tmp/render/frame.png")
 
 	// second frame must hit the cache (same content) and produce an identical image
 	frame2 := NewImg(w, h)
 	c2 := NewCanvas(frame2)
-	ComposeFrame(c2, base.Pix, dim, w, sel, true, anns, nil, &opts, &cache, -1, true, 6, ui, &tb)
+	ComposeFrame(c2, base.Pix, dim, w, sel, true, anns, nil, &opts, &cache, -1, true, ui, &tb)
 	writePNG(t, frame2, "/tmp/render/frame2.png")
 
 	exp := RenderExport(base.Pix, w, h, sel, anns, &opts)
@@ -151,6 +151,23 @@ func TestShapesRenderPixels(t *testing.T) {
 	c.Pixelate(Rect{0, 0, 64, 64}, 16)
 	if img.Pix[0] != img.Pix[5*64+5] {
 		t.Fatal("pixelate block should be uniform")
+	}
+}
+
+func TestDrawSelectionOmitsResizeHandles(t *testing.T) {
+	const background = uint32(0xFF234567)
+	img := NewImg(40, 40)
+	for i := range img.Pix {
+		img.Pix[i] = background
+	}
+
+	DrawSelection(NewCanvas(img), Rect{10, 10, 30, 30})
+
+	if got := img.Pix[8*img.W+20]; got != background {
+		t.Fatalf("resize handle still drawn outside selection: %08x", got)
+	}
+	if got := img.Pix[10*img.W+20]; got != 0xFFFFFFFF {
+		t.Fatalf("selection outline missing: %08x", got)
 	}
 }
 

@@ -286,6 +286,7 @@ var (
 	pUpdateWindow                  = user32.NewProc("UpdateWindow")
 	pGetDC                         = user32.NewProc("GetDC")
 	pReleaseDC                     = user32.NewProc("ReleaseDC")
+	pGetClientRect                 = user32.NewProc("GetClientRect")
 	pBeginPaint                    = user32.NewProc("BeginPaint")
 	pEndPaint                      = user32.NewProc("EndPaint")
 	pLoadCursorW                   = user32.NewProc("LoadCursorW")
@@ -314,6 +315,7 @@ var (
 	pGetCursorPos                  = user32.NewProc("GetCursorPos")
 	pGetDpiForWindow               = user32.NewProc("GetDpiForWindow")
 	pSetProcessDpiAwarenessContext = user32.NewProc("SetProcessDpiAwarenessContext")
+	pSetThreadDpiAwarenessContext  = user32.NewProc("SetThreadDpiAwarenessContext")
 	pEnumDisplayMonitors           = user32.NewProc("EnumDisplayMonitors")
 	pGetMonitorInfoW               = user32.NewProc("GetMonitorInfoW")
 	pTrackPopupMenu                = user32.NewProc("TrackPopupMenu")
@@ -349,7 +351,7 @@ var (
 	pSetTextColor       = gdi32.NewProc("SetTextColor")
 	pSetBkMode          = gdi32.NewProc("SetBkMode")
 	pSetBkColor         = gdi32.NewProc("SetBkColor")
-	pDrawTextW          = gdi32.NewProc("DrawTextW")
+	pDrawTextW          = user32.NewProc("DrawTextW")
 	pCreateSolidBrush   = gdi32.NewProc("CreateSolidBrush")
 	pGetStockObject     = gdi32.NewProc("GetStockObject")
 	pCreateDCW          = gdi32.NewProc("CreateDCW")
@@ -400,6 +402,11 @@ func invalidateRect(h hwnd, r *rect, erase bool) bool {
 func updateWindow(h hwnd)      { pUpdateWindow.Call(uintptr(h)) }
 func getDC(h hwnd) hdc         { r, _, _ := pGetDC.Call(uintptr(h)); return hdc(r) }
 func releaseDC(h hwnd, dc hdc) { pReleaseDC.Call(uintptr(h), uintptr(dc)) }
+func getClientRect(h hwnd) (Rect, bool) {
+	var r rect
+	res, _, _ := pGetClientRect.Call(uintptr(h), uintptr(unsafe.Pointer(&r)))
+	return Rect{int(r.Left), int(r.Top), int(r.Right), int(r.Bottom)}, res != 0
+}
 
 func beginPaint(h hwnd, ps *paintStruct) hdc {
 	r, _, _ := pBeginPaint.Call(uintptr(h), uintptr(unsafe.Pointer(ps)))
@@ -493,14 +500,26 @@ func dpiForWindow(h hwnd) int {
 }
 
 func enablePerMonitorV2() bool {
-	if r, _, _ := pSetProcessDpiAwarenessContext.Call(^uintptr(3)); r != 0 { // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4
+	const (
+		dpiPerMonitorV2 = ^uintptr(3)
+		dpiPerMonitor   = ^uintptr(2)
+	)
+	processAware := false
+	if r, _, _ := pSetProcessDpiAwarenessContext.Call(dpiPerMonitorV2); r != 0 {
+		processAware = true
+	} else {
+		if shcore := syscall.NewLazyDLL("shcore.dll"); shcore != nil {
+			r, _, _ := shcore.NewProc("SetProcessDpiAwareness").Call(2)
+			processAware = r == 0
+		}
+	}
+	if r, _, _ := pSetThreadDpiAwarenessContext.Call(dpiPerMonitorV2); r != 0 {
 		return true
 	}
-	if shcore := syscall.NewLazyDLL("shcore.dll"); shcore != nil {
-		r, _, _ := shcore.NewProc("SetProcessDpiAwareness").Call(2)
-		return r == 0 // S_OK
+	if r, _, _ := pSetThreadDpiAwarenessContext.Call(dpiPerMonitor); r != 0 {
+		return true
 	}
-	return false
+	return processAware
 }
 
 func trackPopupMenu(m hmenu, x, y int, owner hwnd) int {
