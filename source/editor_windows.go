@@ -556,7 +556,7 @@ func resizeRect(r Rect, handle, x, y int) Rect {
 
 func (e *editor) clampToolbar() {
 	w, h := e.img.W, e.img.H
-	tw, th := e.tb.Rect.W()+e.tb.Tab.W(), e.tb.Rect.H()
+	tw, th := e.tb.fullWidth(), e.tb.Rect.H()
 	x := clampInt(e.tb.Rect.X0, 0, max(w-tw, 0))
 	y := clampInt(e.tb.Rect.Y0, 0, max(h-th, 0))
 	e.tb.moveTo(x, y)

@@ -58,7 +58,7 @@ type Toolbar struct {
 	uiFont    *Font
 	iconFont  *Font
 	iconMasks map[string]*TextMask
-	tabFontPx int
+	dividers  []int
 }
 
 // Layout computes the item rectangles at the given DPI scale. The toolbar is positioned at (0, 0).
@@ -68,49 +68,64 @@ func (t *Toolbar) Layout(scale float64, uiFont, iconFont *Font) {
 	t.iconMasks = nil
 	t.Hover, t.Pressed = -1, -1
 	s := scale
-	pad := int(4 * s)
-	h := int(28 * s)
+	pad := int(7 * s)
+	h := int(40 * s)
 	x := pad
 
-	cs := int(14 * s)
+	cs := int(18 * s)
 	t.items = append(t.items[:0], TBItem{Kind: tbColor, Rect: Rect{x, (h - cs) / 2, x + cs, (h-cs)/2 + cs}})
-	x += cs + int(8*s)
+	x += cs + int(10*s)
 
-	sw := int(72 * s)
+	sw := int(88 * s)
 	t.items = append(t.items, TBItem{Kind: tbSlider, Rect: Rect{x, 0, x + sw, h}})
-	x += sw + int(8*s)
+	x += sw + int(12*s)
+	t.dividers = append(t.dividers[:0], x-int(6*s))
 
-	bs := int(24 * s)
+	bs := int(30 * s)
 	for _, tool := range toolOrder {
 		t.items = append(t.items, TBItem{Kind: tbTool, Tool: tool, Rect: Rect{x, (h - bs) / 2, x + bs, (h-bs)/2 + bs}})
-		x += bs + int(2*s)
+		x += bs + int(3*s)
 	}
-	x += int(6 * s)
+	x += int(10 * s)
+	t.dividers = append(t.dividers, x-int(5*s))
 
 	for _, b := range []struct {
 		k     tbKind
 		label string
 	}{{tbSave, "Save"}, {tbUpload, "Upload"}} {
 		tw, _ := uiFont.Measure(b.label, 0)
-		bw := tw + int(16*s)
-		t.items = append(t.items, TBItem{Kind: b.k, Label: b.label, Rect: Rect{x, int(3 * s), x + bw, h - int(3*s)}})
-		x += bw + int(4*s)
+		bw := tw + int(20*s)
+		t.items = append(t.items, TBItem{Kind: b.k, Label: b.label, Rect: Rect{x, int(5 * s), x + bw, h - int(5*s)}})
+		x += bw + int(6*s)
 	}
 
-	ms := int(22 * s)
+	ms := int(28 * s)
 	t.items = append(t.items, TBItem{Kind: tbMenu, Rect: Rect{x, 0, x + ms, h}})
 	x += ms + pad
 
-	tabW, tabH := int(14*s), int(64*s)
+	tabW, tabH := int(18*s), int(34*s)
 	t.Rect = Rect{0, 0, x, h}
-	t.Tab = Rect{x, (h - tabH) / 2, x + tabW, (h-tabH)/2 + tabH}
+	overlap := int(2 * s)
+	t.Tab = Rect{x - overlap, (h - tabH) / 2, x + tabW - overlap, (h-tabH)/2 + tabH}
 }
 
 func (t *Toolbar) moveTo(x, y int) {
 	w, h := t.Rect.W(), t.Rect.H()
 	tw, th := t.Tab.W(), t.Tab.H()
+	dx, dy := x-t.Rect.X0, y-t.Rect.Y0
+	overlap := int(2 * t.scale)
+	for i := range t.items {
+		t.items[i].Rect = t.items[i].Rect.Translate(dx, dy)
+	}
+	for i := range t.dividers {
+		t.dividers[i] += dx
+	}
 	t.Rect = Rect{x, y, x + w, y + h}
-	t.Tab = Rect{x + w, y + (h-th)/2, x + w + tw, y + (h-th)/2 + th}
+	t.Tab = Rect{x + w - overlap, y + (h-th)/2, x + w + tw - overlap, y + (h-th)/2 + th}
+}
+
+func (t *Toolbar) fullWidth() int {
+	return t.Rect.W() + t.Tab.W() - int(2*t.scale)
 }
 
 // Place positions the toolbar below the selection (or above when there is no room),
@@ -119,11 +134,12 @@ func (t *Toolbar) Place(sel Rect, hasSel bool, primary, screen Rect) {
 	if t.manual {
 		return
 	}
-	w, h := t.Rect.W(), t.Rect.H()
+	h := t.Rect.H()
+	fullW := t.fullWidth()
 	gap := int(6 * t.scale)
 	var x, y int
 	if hasSel {
-		x = (sel.X0+sel.X1)/2 - w/2
+		x = (sel.X0+sel.X1)/2 - fullW/2
 		y = sel.Y1 + gap
 		if y+h > screen.Y1 {
 			y = sel.Y0 - gap - h
@@ -132,10 +148,10 @@ func (t *Toolbar) Place(sel Rect, hasSel bool, primary, screen Rect) {
 			y = screen.Y0 + gap
 		}
 	} else {
-		x = (primary.X0+primary.X1)/2 - w/2
+		x = (primary.X0+primary.X1)/2 - fullW/2
 		y = primary.Y1 - h - int(36*t.scale)
 	}
-	x = clampInt(x, screen.X0, max(screen.X1-w, screen.X0))
+	x = clampInt(x, screen.X0, max(screen.X1-fullW, screen.X0))
 	y = clampInt(y, screen.Y0, max(screen.Y1-h, screen.Y0))
 	t.moveTo(x, y)
 }
@@ -190,74 +206,88 @@ func (t *Toolbar) labelMask(s string) *TextMask {
 // Draw renders the toolbar.
 func (t *Toolbar) Draw(c *Canvas) {
 	s := t.scale
-	// drag handle ("Drag me" tab)
-	c.FillRoundRect(t.Tab, 4*s, 0xFF202020)
-	c.StrokeRectIn(t.Tab, 4*s, 1, 0xFF3C3C3C)
-	if rm := t.labelMask("Drag me").RotatedCW(); rm.W > 0 && rm.H > 0 {
-		cx, cy := t.Tab.Center()
-		c.DrawMask(rm, cx-rm.W/2, cy-rm.H/2, 0xFFB8B8B8)
+	surface := uint32(0xF21B1E26)
+	border := uint32(0xFF424956)
+	c.FillRoundRect(t.Rect.Inflate(1).Translate(0, int(3*s)), 9*s, 0x38000000)
+	c.FillRoundRect(t.Tab.Inflate(1).Translate(0, int(3*s)), 7*s, 0x38000000)
+	c.FillRoundRect(t.Rect, 9*s, surface)
+	c.StrokeRectIn(t.Rect, 9*s, 1, border)
+	c.FillRoundRect(t.Tab, 7*s, surface)
+	c.StrokeRectIn(t.Tab, 7*s, 1, border)
+
+	for _, x := range t.dividers {
+		c.StrokeLine(float64(x)+0.5, float64(t.Rect.Y0)+10*s, float64(x)+0.5, float64(t.Rect.Y1)-10*s, 1, 0xFF3A404B)
 	}
 
-	c.FillRoundRect(t.Rect, 4*s, 0xFF202020)
-	c.StrokeRectIn(t.Rect, 4*s, 1, 0xFF3C3C3C)
+	cx, cy := t.Tab.Center()
+	for row := -1; row <= 1; row++ {
+		for col := 0; col < 2; col++ {
+			c.FillEllipse(float64(cx)+float64(col-1)*4*s+2*s, float64(cy)+float64(row)*4*s, 1.1*s, 1.1*s, 0xFF8F98A8)
+		}
+	}
 
 	for i := range t.items {
 		it := &t.items[i]
 		hover := i == t.Hover || i == t.Pressed
 		switch it.Kind {
 		case tbColor:
-			c.FillRect(it.Rect, t.Color)
-			c.StrokeRectPx(it.Rect.Inflate(1), 0xFF8A8A8A)
-			c.StrokeRectPx(it.Rect, 0xFF000000)
+			cx, cy := it.Rect.Center()
+			r := float64(min(it.Rect.W(), it.Rect.H()))/2 - 2*s
+			c.FillEllipse(float64(cx), float64(cy), r, r, t.Color)
+			c.StrokeEllipse(float64(cx), float64(cy), r, r, 1.2*s, 0xFFBCC4D0)
 		case tbSlider:
 			x0, x1, cy := t.sliderGeom(it.Rect)
-			w := float64(t.Value) * s
-			w = math.Max(w, 2)
-			c.StrokeLine(float64(x0), float64(cy)+0.5, float64(x1), float64(cy)+0.5, w, 0xFF707070)
-			thumb := uint32(0xFFC8C8C8)
+			tx := t.sliderX(it.Rect)
+			c.StrokeLine(float64(x0), float64(cy)+0.5, float64(x1), float64(cy)+0.5, 2*s, 0xFF454C58)
+			c.StrokeLine(float64(x0), float64(cy)+0.5, float64(tx), float64(cy)+0.5, 2*s, 0xFF5AA2F2)
+			thumb := uint32(0xFFE6EAF0)
 			if hover {
 				thumb = 0xFFFFFFFF
 			}
-			c.FillEllipse(float64(t.sliderX(it.Rect)), float64(cy)+0.5, 4.5*s, 4.5*s, thumb)
+			c.FillEllipse(float64(tx), float64(cy)+0.5, 5*s, 5*s, thumb)
+			c.StrokeEllipse(float64(tx), float64(cy)+0.5, 5*s, 5*s, 1*s, 0xFF448FE0)
 		case tbTool:
 			active := it.Tool == t.Active
 			bg := uint32(0)
 			if active {
-				bg = 0xFF2D89EF
+				bg = 0xFF244D78
 			} else if hover {
-				bg = 0xFF353535
+				bg = 0xFF303641
 			}
 			if bg != 0 {
-				c.FillRoundRect(it.Rect, 3*s, bg)
+				c.FillRoundRect(it.Rect, 6*s, bg)
+				if active {
+					c.StrokeRectIn(it.Rect, 6*s, 1, 0xFF438EE0)
+				}
 			}
-			col := uint32(0xFFDDDDDD)
+			col := uint32(0xFFB8C0CE)
 			if active {
 				col = 0xFFFFFFFF
 			}
-			inset := float64(5 * s)
+			inset := float64(6 * s)
 			drawToolIcon(c, it.Tool, float64(it.Rect.X0)+inset, float64(it.Rect.Y0)+inset, float64(it.Rect.W())-2*inset, col, t)
 		case tbSave, tbUpload:
-			bg := uint32(0xFF3A3A3A)
+			bg := uint32(0xFF303641)
 			if it.Kind == tbUpload {
-				bg = 0xFF0078D7
+				bg = 0xFF1769B0
 				if hover {
-					bg = 0xFF2A8FE8
+					bg = 0xFF287FC8
 				}
 			} else if hover {
-				bg = 0xFF4A4A4A
+				bg = 0xFF414957
 			}
-			c.FillRoundRect(it.Rect, 3*s, bg)
+			c.FillRoundRect(it.Rect, 6*s, bg)
 			drawLabel(c, t.labelMask(it.Label), it.Rect, 0xFFFFFFFF)
 		case tbMenu:
 			cx, cy := it.Rect.Center()
-			th := uint32(0xFFDDDDDD)
+			th := uint32(0xFFB8C0CE)
 			if hover {
-				c.FillRoundRect(it.Rect, 3*s, 0xFF353535)
+				c.FillRoundRect(it.Rect, 6*s, 0xFF303641)
 				th = 0xFFFFFFFF
 			}
 			for k := -1; k <= 1; k++ {
-				yy := float64(cy+k*int(4*s)) + 0.5
-				c.StrokeLine(float64(cx)-5*s, yy, float64(cx)+5*s, yy, math.Max(1.5*s, 1), th)
+				yy := float64(cy+k*int(5*s)) + 0.5
+				c.StrokeLine(float64(cx)-5*s, yy, float64(cx)+5*s, yy, math.Max(1.6*s, 1), th)
 			}
 		}
 	}
