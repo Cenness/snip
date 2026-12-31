@@ -154,6 +154,20 @@ func TestShapesRenderPixels(t *testing.T) {
 	}
 }
 
+func TestArrowRendersTaperedShaftAndOpenHead(t *testing.T) {
+	img := NewImg(128, 64)
+	c := NewCanvas(img)
+	const background, arrow = uint32(0xFF000000), uint32(0xFFFFFFFF)
+	c.Arrow(10, 30, 110, 30, 4, arrow)
+
+	if got := img.Pix[27*img.W+65]; got == background {
+		t.Fatal("arrow shaft should taper wider toward the head")
+	}
+	if got := img.Pix[30*img.W+90]; got != background {
+		t.Fatalf("arrow head should remain open behind its tip: %08x", got)
+	}
+}
+
 func TestDrawSelectionOmitsResizeHandles(t *testing.T) {
 	const background = uint32(0xFF234567)
 	img := NewImg(40, 40)
