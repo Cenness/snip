@@ -3,6 +3,7 @@
 package main
 
 import (
+	"runtime"
 	"syscall"
 	"time"
 	"unsafe"
@@ -276,7 +277,6 @@ var (
 	kernel32 = syscall.NewLazyDLL("kernel32.dll")
 
 	pRegisterClassExW              = user32.NewProc("RegisterClassExW")
-	pUnregisterClassW              = user32.NewProc("UnregisterClassW")
 	pCreateWindowExW               = user32.NewProc("CreateWindowExW")
 	pDefWindowProcW                = user32.NewProc("DefWindowProcW")
 	pDestroyWindow                 = user32.NewProc("DestroyWindow")
@@ -299,6 +299,7 @@ var (
 	pKillTimer                     = user32.NewProc("KillTimer")
 	pGetTickCount64                = kernel32.NewProc("GetTickCount64")
 	pGetModuleHandleW              = kernel32.NewProc("GetModuleHandleW")
+	pRtlMoveMemory                 = kernel32.NewProc("RtlMoveMemory")
 	pGetWindowTextW                = user32.NewProc("GetWindowTextW")
 	pGetWindowTextLengthW          = user32.NewProc("GetWindowTextLengthW")
 	pSetWindowTextW                = user32.NewProc("SetWindowTextW")
@@ -332,10 +333,6 @@ var (
 	pDestroyIcon                   = user32.NewProc("DestroyIcon")
 	pKeybdEvent                    = user32.NewProc("keybd_event")
 	pRegisterWindowMessageW        = user32.NewProc("RegisterWindowMessageW")
-	pCreateFileW                   = kernel32.NewProc("CreateFileW")
-	pReadFile                      = kernel32.NewProc("ReadFile")
-	pWriteFile                     = kernel32.NewProc("WriteFile")
-	pCloseHandle                   = kernel32.NewProc("CloseHandle")
 	pGlobalAlloc                   = kernel32.NewProc("GlobalAlloc")
 	pGlobalLock                    = kernel32.NewProc("GlobalLock")
 	pGlobalUnlock                  = kernel32.NewProc("GlobalUnlock")
@@ -652,14 +649,32 @@ func registerWindowMessage(name string) uint32 {
 	return uint32(r)
 }
 
+func mustUTF16Ptr(s string) *uint16 {
+	p, err := syscall.UTF16PtrFromString(s)
+	if err != nil {
+		panic(err)
+	}
+	return p
+}
+
 func globalAlloc(size int) uintptr {
 	r, _, _ := pGlobalAlloc.Call(gmemMoveable, uintptr(size))
 	return r
 }
 
-func globalLock(h uintptr) unsafe.Pointer {
+func globalLock(h uintptr) uintptr {
 	r, _, _ := pGlobalLock.Call(h)
-	return unsafe.Pointer(r)
+	return r
+}
+
+func copyToAddress(dst uintptr, src unsafe.Pointer, size uintptr) {
+	pRtlMoveMemory.Call(dst, uintptr(src), size)
+	runtime.KeepAlive(src)
+}
+
+func copyFromAddress(dst unsafe.Pointer, src uintptr, size uintptr) {
+	pRtlMoveMemory.Call(uintptr(dst), src, size)
+	runtime.KeepAlive(dst)
 }
 
 func globalUnlock(h uintptr) { pGlobalUnlock.Call(h) }

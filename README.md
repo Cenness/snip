@@ -49,15 +49,28 @@ restart. The file documents all settings and defaults. In particular:
 
 Screenshots are output as PNG only. Saved files default to the Pictures folder.
 
-## Build and test
+## Windows resources
 
-Requires the Go version specified in [`source/go.mod`](source/go.mod).
+The Windows executable manifest is embedded through `snip.rc`. Regenerate
+`snip_windows_amd64.syso` from the repository root whenever `snip.rc` or
+`snip.exe.manifest` changes. On Ubuntu or Debian, install MinGW-w64 and run:
 
 ```sh
-cd source
+sudo apt-get install binutils-mingw-w64
+x86_64-w64-mingw32-windres -i snip.rc -o snip_windows_amd64.syso -O coff -F pe-x86-64
+```
+
+The `_windows_amd64.syso` suffix makes Go include the resource object when
+building for Windows amd64.
+
+## Build and test
+
+Requires the Go version specified in [`go.mod`](go.mod).
+
+```sh
 go test ./...
-mkdir -p ../dist
-GOOS=windows GOARCH=amd64 go build -ldflags="-H=windowsgui" -o ../dist/snip.exe .
+mkdir -p dist
+GOOS=windows GOARCH=amd64 go build -ldflags="-H=windowsgui" -o dist/snip.exe .
 ```
 
 The build uses the Windows GUI subsystem, so starting `snip.exe` does not open

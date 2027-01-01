@@ -40,7 +40,7 @@ type uploadJob struct {
 var (
 	theApp            *App
 	appProc           = syscall.NewCallback(appWndProc)
-	appClass          = syscall.StringToUTF16Ptr(appClassName)
+	appClass          = mustUTF16Ptr(appClassName)
 	taskbarCreatedMsg = registerWindowMessage("TaskbarCreated")
 )
 
@@ -415,11 +415,11 @@ func setClipboardText(owner hwnd, s string) error {
 		return fmt.Errorf("GlobalAlloc failed")
 	}
 	p := globalLock(h)
-	if p == nil {
+	if p == 0 {
 		globalFree(h)
 		return fmt.Errorf("GlobalLock failed")
 	}
-	copy(unsafe.Slice((*uint16)(p), len(u)), u)
+	copyToAddress(p, unsafe.Pointer(&u[0]), uintptr(len(u)*2))
 	globalUnlock(h)
 	if !setClipboardData(cfUnicodeText, h) {
 		globalFree(h)
@@ -430,6 +430,9 @@ func setClipboardText(owner hwnd, s string) error {
 
 // copyImageToClipboard puts the image as CF_DIB (24bpp) and as a registered "PNG" format.
 func copyImageToClipboard(owner hwnd, img *Img) error {
+	if img == nil || img.W <= 0 || img.H <= 0 {
+		return fmt.Errorf("image is empty")
+	}
 	rowBytes := (img.W*3 + 3) &^ 3
 	hdrSize := int(unsafe.Sizeof(bitmapInfoHeader{}))
 	size := hdrSize + rowBytes*img.H
@@ -450,21 +453,22 @@ func copyImageToClipboard(owner hwnd, img *Img) error {
 		return fmt.Errorf("GlobalAlloc failed")
 	}
 	p := globalLock(h)
-	if p == nil {
+	if p == 0 {
 		globalFree(h)
 		return fmt.Errorf("GlobalLock failed")
 	}
-	raw := unsafe.Slice((*byte)(p), size)
-	hdr := (*bitmapInfoHeader)(p)
-	*hdr = bitmapInfoHeader{Size: uint32(hdrSize), Width: int32(img.W), Height: int32(img.H), Planes: 1, Bits: 24, ImageSize: uint32(rowBytes * img.H)}
+	hdr := bitmapInfoHeader{Size: uint32(hdrSize), Width: int32(img.W), Height: int32(img.H), Planes: 1, Bits: 24, ImageSize: uint32(rowBytes * img.H)}
+	copyToAddress(p, unsafe.Pointer(&hdr), uintptr(hdrSize))
+	row := make([]byte, rowBytes)
 	for y := 0; y < img.H; y++ {
+		clear(row)
 		src := img.Pix[(img.H-1-y)*img.W:][:img.W]
-		off := hdrSize + y*rowBytes
 		for x, px := range src {
-			raw[off+x*3] = byte(px)
-			raw[off+x*3+1] = byte(px >> 8)
-			raw[off+x*3+2] = byte(px >> 16)
+			row[x*3] = byte(px)
+			row[x*3+1] = byte(px >> 8)
+			row[x*3+2] = byte(px >> 16)
 		}
+		copyToAddress(p+uintptr(hdrSize+y*rowBytes), unsafe.Pointer(&row[0]), uintptr(rowBytes))
 	}
 	globalUnlock(h)
 	if !setClipboardData(cfDib, h) {
@@ -477,11 +481,11 @@ func copyImageToClipboard(owner hwnd, img *Img) error {
 		return fmt.Errorf("GlobalAlloc for PNG clipboard data failed")
 	}
 	p2 := globalLock(h2)
-	if p2 == nil {
+	if p2 == 0 {
 		globalFree(h2)
 		return fmt.Errorf("GlobalLock for PNG clipboard data failed")
 	}
-	copy(unsafe.Slice((*byte)(p2), len(png)), png)
+	copyToAddress(p2, unsafe.Pointer(&png[0]), uintptr(len(png)))
 	globalUnlock(h2)
 	pngFormat := registerClipboardFormat("PNG")
 	if pngFormat == 0 {

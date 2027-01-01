@@ -40,7 +40,7 @@ func (c *Config) BuildLink(name string) string {
 }
 
 // authMethods loads the configured private key and/or the ssh-agent.
-func (u *Uploader) authMethods() (methods []ssh.AuthMethod, closeAgent func(), err error) {
+func (u *Uploader) authMethods(timeout time.Duration) (methods []ssh.AuthMethod, closeAgent func(), err error) {
 	closeAgent = func() {}
 	keyPath := u.cfg.PrivateKey
 	if keyPath == "" {
@@ -72,18 +72,25 @@ func (u *Uploader) authMethods() (methods []ssh.AuthMethod, closeAgent func(), e
 		methods = append(methods, ssh.PublicKeys(signer))
 	}
 	if conn, aerr := dialAgent(); aerr == nil {
-		ag := agent.NewClient(conn)
-		methods = append(methods, ssh.PublicKeysCallback(func() ([]ssh.Signer, error) {
-			signers, serr := ag.Signers()
-			if serr != nil {
-				return nil, serr
+		if err := conn.SetDeadline(time.Now().Add(timeout)); err != nil {
+			conn.Close()
+			if len(methods) == 0 {
+				return nil, nil, fmt.Errorf("set ssh-agent deadline: %w", err)
 			}
-			// prefer ed25519 keys
-			sortSigners(signers)
-			return signers, nil
-		}))
-		prev := closeAgent
-		closeAgent = func() { prev(); conn.Close() }
+		} else {
+			ag := agent.NewClient(conn)
+			methods = append(methods, ssh.PublicKeysCallback(func() ([]ssh.Signer, error) {
+				signers, serr := ag.Signers()
+				if serr != nil {
+					return nil, serr
+				}
+				// prefer ed25519 keys
+				sortSigners(signers)
+				return signers, nil
+			}))
+			prev := closeAgent
+			closeAgent = func() { prev(); conn.Close() }
+		}
 	} else if len(methods) == 0 {
 		return nil, nil, errors.New("no authentication available: set sftp.private_key or start an ssh-agent")
 	}
@@ -174,7 +181,7 @@ func (u *Uploader) Upload(data []byte, name string) (string, error) {
 	if timeout <= 0 {
 		timeout = 20 * time.Second
 	}
-	auth, closeAgent, err := u.authMethods()
+	auth, closeAgent, err := u.authMethods(timeout)
 	if err != nil {
 		return "", err
 	}

@@ -50,7 +50,7 @@ var (
 	activeEditor *editor
 	editorProc   = syscall.NewCallback(editorWndProc)
 	editProc     = syscall.NewCallback(editSubclassProc)
-	editorClass  = syscall.StringToUTF16Ptr(editorClassName)
+	editorClass  = mustUTF16Ptr(editorClassName)
 )
 
 type editor struct {
@@ -128,7 +128,8 @@ func editorWndProc(h hwnd, m uint32, wp, lp uintptr) (result uintptr) {
 	e := editors[h]
 	if e == nil {
 		if m == wmCreate {
-			cs := (*createStruct)(unsafe.Pointer(lp))
+			var cs createStruct
+			copyFromAddress(unsafe.Pointer(&cs), lp, unsafe.Sizeof(cs))
 			e = (*editor)(cs.Params)
 			e.hwnd = h
 			editors[h] = e
@@ -957,7 +958,7 @@ func (e *editor) beginEdit(i int, isNew bool) {
 	e.renderNow() // paint the box before the edit control covers it
 
 	box := a.TextBox()
-	cls := syscall.StringToUTF16Ptr("EDIT")
+	cls := mustUTF16Ptr("EDIT")
 	h, err := createWindowEx(0, cls, nil, wsChild|wsVisible|esMultiline|esAutoVScroll,
 		box.X0, box.Y0, max(box.W(), 1), max(box.H(), 1), e.hwnd, 0, e.app.inst, nil)
 	if err != nil {
@@ -1157,7 +1158,7 @@ func (e *editor) saveDialog() string {
 		}
 	}
 	dirPtr, _ := syscall.UTF16PtrFromString(dir)
-	ext := syscall.StringToUTF16Ptr("png")
+	ext := mustUTF16Ptr("png")
 	ofn := openFileName{
 		StructSize:  uint32(unsafe.Sizeof(openFileName{})),
 		Owner:       e.hwnd,

@@ -25,11 +25,6 @@ var colorPalette = [...]uint32{
 	0xFFE500C5, 0xFF4FE000, 0xFFFFDD00, 0xFF929292,
 }
 
-var toolNames = map[Tool]string{
-	ToolSelect: "Select", ToolArrow: "Arrow", ToolLine: "Line", ToolRect: "Rectangle", ToolEllipse: "Ellipse",
-	ToolPen: "Pen", ToolText: "Text", ToolCallout: "Text with arrow", ToolPixelate: "Pixelate", ToolCrop: "Crop",
-}
-
 type tbKind int
 
 const (
