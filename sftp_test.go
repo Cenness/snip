@@ -162,6 +162,15 @@ func TestUploadEndToEnd(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "uploads", "20260101AbCdEfG_.png.tmp")); !os.IsNotExist(err) {
 		t.Fatalf("temporary upload file should be renamed away, stat error: %v", err)
 	}
+	archiveName := "20260101AbCdEfG_.zip"
+	archivePath, err := up.UploadFile(data, archiveName)
+	if err != nil || archivePath != "uploads/"+archiveName {
+		t.Fatalf("upload arbitrary file: path=%q err=%v", archivePath, err)
+	}
+	archive, err := os.ReadFile(filepath.Join(dir, "uploads", archiveName))
+	if err != nil || !bytes.Equal(archive, data) {
+		t.Fatalf("uploaded arbitrary file mismatch: %v", err)
+	}
 	if na := negotiated(); na.KeyExchange != "mlkem768x25519-sha256" || na.HostKey != ssh.KeyAlgoED25519 {
 		t.Fatalf("expected post-quantum hybrid KEX and ed25519 host key, got %+v", na)
 	}

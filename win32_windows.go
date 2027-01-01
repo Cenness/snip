@@ -267,6 +267,10 @@ const (
 	ccRGBInit           = 0x00000001
 	ccFullOpen          = 0x00000002
 	htClient            = 1
+	mbOK                = 0x00000000
+	mbIconError         = 0x00000010
+	mbIconInformation   = 0x00000040
+	mbTopmost           = 0x00040000
 )
 
 var (
@@ -301,6 +305,7 @@ var (
 	pGetModuleHandleW              = kernel32.NewProc("GetModuleHandleW")
 	pRtlMoveMemory                 = kernel32.NewProc("RtlMoveMemory")
 	pGetWindowTextW                = user32.NewProc("GetWindowTextW")
+	pMessageBoxW                   = user32.NewProc("MessageBoxW")
 	pGetWindowTextLengthW          = user32.NewProc("GetWindowTextLengthW")
 	pSetWindowTextW                = user32.NewProc("SetWindowTextW")
 	pSetWindowLongPtrW             = user32.NewProc("SetWindowLongPtrW")
@@ -355,6 +360,7 @@ var (
 	pCreateDCW          = gdi32.NewProc("CreateDCW")
 	pCreateBitmap       = gdi32.NewProc("CreateBitmap")
 	pShellNotifyIconW   = shell32.NewProc("Shell_NotifyIconW")
+	pSHChangeNotify     = shell32.NewProc("SHChangeNotify")
 	pGetSaveFileNameW   = comdlg32.NewProc("GetSaveFileNameW")
 	pChooseColorW       = comdlg32.NewProc("ChooseColorW")
 )
@@ -675,6 +681,18 @@ func copyToAddress(dst uintptr, src unsafe.Pointer, size uintptr) {
 func copyFromAddress(dst unsafe.Pointer, src uintptr, size uintptr) {
 	pRtlMoveMemory.Call(uintptr(dst), src, size)
 	runtime.KeepAlive(dst)
+}
+
+func showMessageBox(text string, icon uint32) {
+	message := utf16FromString(text)
+	title := mustUTF16Ptr("snip")
+	pMessageBoxW.Call(0, uintptr(unsafe.Pointer(&message[0])), uintptr(unsafe.Pointer(title)), uintptr(mbOK|icon|mbTopmost))
+	runtime.KeepAlive(message)
+	runtime.KeepAlive(title)
+}
+
+func notifyShellAssociationsChanged() {
+	pSHChangeNotify.Call(0x08000000, 0, 0, 0)
 }
 
 func globalUnlock(h uintptr) { pGlobalUnlock.Call(h) }

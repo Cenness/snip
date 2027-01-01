@@ -51,6 +51,9 @@ func TestLoadConfigOverrides(t *testing.T) {
 	if cfg.BuildLink("20260101abcdefgh") != "https://x/20260101abcdefgh.png" {
 		t.Fatalf("link: %s", cfg.BuildLink("20260101abcdefgh"))
 	}
+	if got := cfg.BuildFileLink("20260101abcdefgh", ".zip"); got != "https://x/20260101abcdefgh.zip" {
+		t.Fatalf("file link: %s", got)
+	}
 }
 
 func TestLoadConfigCreatesFile(t *testing.T) {

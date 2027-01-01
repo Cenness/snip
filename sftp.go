@@ -17,7 +17,7 @@ import (
 	"golang.org/x/crypto/ssh/knownhosts"
 )
 
-// Uploader uploads PNG files over SFTP.
+// Uploader uploads files over SFTP.
 type Uploader struct {
 	cfg     SFTPCfg
 	timeout time.Duration
@@ -35,7 +35,12 @@ func (u *Uploader) address() string {
 
 // BuildLink substitutes the file name into the configured link template.
 func (c *Config) BuildLink(name string) string {
-	s := strings.ReplaceAll(c.LinkTemplate, "$2", name+".png")
+	return c.BuildFileLink(name, ".png")
+}
+
+// BuildFileLink substitutes a generated name and its extension into the configured link template.
+func (c *Config) BuildFileLink(name, extension string) string {
+	s := strings.ReplaceAll(c.LinkTemplate, "$2", name+extension)
 	return strings.ReplaceAll(s, "$1", name)
 }
 
@@ -171,6 +176,14 @@ func appendKnownHost(khPath, hostname string, key ssh.PublicKey) error {
 
 // Upload writes data to remote_dir/name.png and returns the remote path.
 func (u *Uploader) Upload(data []byte, name string) (string, error) {
+	return u.UploadFile(data, name+".png")
+}
+
+// UploadFile writes data to remote_dir/fileName and returns the remote path.
+func (u *Uploader) UploadFile(data []byte, fileName string) (string, error) {
+	if fileName == "" || fileName == "." || fileName == ".." || strings.ContainsAny(fileName, `/\\`) {
+		return "", fmt.Errorf("invalid remote file name %q", fileName)
+	}
 	if !u.Configured() {
 		return "", errors.New("sftp is not configured (sftp.host, sftp.user, sftp.remote_dir)")
 	}
@@ -239,7 +252,7 @@ func (u *Uploader) Upload(data []byte, name string) (string, error) {
 		sc.Close()
 	}()
 
-	remote := strings.TrimRight(u.cfg.RemoteDir, "/") + "/" + name + ".png"
+	remote := strings.TrimRight(u.cfg.RemoteDir, "/") + "/" + fileName
 	temp := remote + ".tmp"
 	f, err := sc.Create(temp)
 	if err != nil {

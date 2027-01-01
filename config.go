@@ -62,7 +62,7 @@ notifications: true
 save_dir: ""
 
 # Link put on the clipboard after an upload.
-#   $1 = file name (YYYYMMDD + 8 random URI-safe characters), $2 = file name with ".png".
+#   $1 = generated file name without extension, $2 = generated file name with extension.
 link_template: "https://example.com/loc/$1"
 
 editor:

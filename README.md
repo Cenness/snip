@@ -26,6 +26,10 @@ desktop content is synthetic; the toolbar and annotation UI are from the app.
    configured, snip uploads a PNG and copies its link; otherwise it copies the
    image. Use **Save** to save a PNG, or **Esc** to cancel.
 
+When SFTP is configured, start snip to register/update an Explorer menu item.
+Then right-click any file and choose **Upload to _host_** to upload it unchanged
+and copy a link. The generated remote name retains the file's extension.
+
 Available tools: select, arrow, line, rectangle, ellipse, pen, text, text with
 arrow, pixelate, and crop. Right-click for undo/redo and other actions.
 
@@ -36,7 +40,7 @@ restart. The file documents all settings and defaults. In particular:
 
 - `hotkey` sets the global capture shortcut (default `Alt+1`).
 - `link_template` controls the copied upload URL. `$1` is the generated file
-  name without an extension; `$2` includes `.png`.
+  name without an extension; `$2` includes the file's extension.
 - `sftp.host`, `sftp.user`, and `sftp.remote_dir` enable uploads. Use an
   OpenSSH private key (`sftp.private_key`), the default
   `%USERPROFILE%\.ssh\id_ed25519`, or the Windows OpenSSH agent. Host keys are
