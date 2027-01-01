@@ -279,11 +279,65 @@ func (c *Canvas) strokeLineCaps(ax, ay, bx, by, width float64, col uint32, round
 
 // ArrowHead draws two strokes that meet at a sharp tip.
 func (c *Canvas) ArrowHead(tx, ty, ux, uy, length, halfWidth float64, col uint32) {
+	strokeWidth := math.Max(1, halfWidth*0.45)
+	c.strokeArrowHead(tx, ty, ux, uy, length, halfWidth, strokeWidth, col)
+}
+
+func (c *Canvas) strokeArrowHead(tx, ty, ux, uy, length, halfWidth, width float64, col uint32) {
+	if col>>24 == 0 {
+		return
+	}
+	if width < 1 {
+		width = 1
+	}
 	nx, ny := -uy, ux
 	wingX, wingY := tx-ux*length, ty-uy*length
-	strokeWidth := math.Max(1, halfWidth*0.45)
-	c.strokeLineCaps(wingX+nx*halfWidth, wingY+ny*halfWidth, tx, ty, strokeWidth, col, true, false)
-	c.strokeLineCaps(wingX-nx*halfWidth, wingY-ny*halfWidth, tx, ty, strokeWidth, col, true, false)
+	ax, ay := wingX+nx*halfWidth, wingY+ny*halfWidth
+	bx, by := wingX-nx*halfWidth, wingY-ny*halfWidth
+	r := width / 2
+	x0, y0, x1, y1 := c.clipRect(Rect{
+		int(math.Floor(math.Min(math.Min(ax, bx), tx)-r)) - 1,
+		int(math.Floor(math.Min(math.Min(ay, by), ty)-r)) - 1,
+		int(math.Ceil(math.Max(math.Max(ax, bx), tx)+r)) + 1,
+		int(math.Ceil(math.Max(math.Max(ay, by), ty)+r)) + 1,
+	})
+	distanceToArm := func(px, py, sx, sy float64) float64 {
+		dx, dy := tx-sx, ty-sy
+		l2 := dx*dx + dy*dy
+		if l2 == 0 {
+			return math.Hypot(px-sx, py-sy)
+		}
+		t := ((px-sx)*dx + (py-sy)*dy) / l2
+		if t < 0 {
+			t = 0
+		} else if t > 1 {
+			return math.Inf(1)
+		}
+		return math.Hypot(px-(sx+t*dx), py-(sy+t*dy))
+	}
+	for y := y0; y < y1; y++ {
+		py := float64(y-c.oy) + 0.5
+		for x := x0; x < x1; x++ {
+			px := float64(x-c.ox) + 0.5
+			d := math.Min(distanceToArm(px, py, ax, ay), distanceToArm(px, py, bx, by))
+			cov := r + 0.5 - d
+			if cov <= 0 {
+				continue
+			}
+			if cov > 1 {
+				cov = 1
+			}
+			c.blendBuf(x, y, col, int(cov*255))
+		}
+	}
+}
+
+func halfLengthRightAngleHead(length, halfWidth float64) float64 {
+	return math.Hypot(length, halfWidth) / (2 * math.Sqrt2)
+}
+
+func arrowStemBlendDepth(stemWidth, headWidth float64) float64 {
+	return (stemWidth + headWidth) / (2 * math.Sqrt2)
 }
 
 // Arrow draws a line from a to b with an arrow head at b. Endpoints are snapped to pixel centers.
@@ -296,15 +350,16 @@ func (c *Canvas) Arrow(ax, ay, bx, by, width float64, col uint32) {
 		return
 	}
 	ux, uy := dx/l, dy/l
-	hl := math.Min(math.Max(18, 11*width), l)
-	hw := math.Max(9, 4.5*width) * hl / math.Max(18, 11*width)
-	nx, ny := -uy, ux
-	wingX, wingY := bx-ux*hl, by-uy*hl
+	nominalLength := math.Max(18, 11*width)
+	nominalHalfWidth := math.Max(9, 4.5*width)
+	hl := math.Min(nominalLength, l)
+	hw := nominalHalfWidth * hl / nominalLength
+	hl = halfLengthRightAngleHead(hl, hw)
+	hw = hl
 	armWidth := math.Max(1, width)
-	blendDepth := hl * math.Min(0.625*armWidth, hw) / hw
+	blendDepth := math.Min(arrowStemBlendDepth(width, armWidth), hl)
 	c.strokeLineCaps(ax, ay, bx-ux*blendDepth, by-uy*blendDepth, width, col, true, false)
-	c.strokeLineCaps(wingX+nx*hw, wingY+ny*hw, bx, by, armWidth, col, true, false)
-	c.strokeLineCaps(wingX-nx*hw, wingY-ny*hw, bx, by, armWidth, col, true, false)
+	c.strokeArrowHead(bx, by, ux, uy, hl, hw, armWidth, col)
 }
 
 // SnapLine constrains the end point so the line angle is a multiple of 45 degrees.

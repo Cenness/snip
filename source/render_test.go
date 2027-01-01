@@ -184,8 +184,37 @@ func TestArrowRendersStraightShaftAndSharpOpenHead(t *testing.T) {
 	if got := img.Pix[30*img.W+7]; got != background {
 		t.Fatalf("rounded shaft cap should stop outside its radius: %08x", got)
 	}
-	if got := img.Pix[13*img.W+106]; got != arrow {
+	if got := img.Pix[14*img.W+133]; got != arrow {
 		t.Fatalf("head wing should have a rounded end: %08x", got)
+	}
+}
+
+func TestArrowHeadIsShortAndSymmetric(t *testing.T) {
+	oldLength, oldHalfWidth := 44.0, 18.0
+	leg := halfLengthRightAngleHead(oldLength, oldHalfWidth)
+	if got, want := math.Hypot(leg, leg), math.Hypot(oldLength, oldHalfWidth)/2; math.Abs(got-want) > 1e-9 {
+		t.Fatalf("right-angle wing length = %v, want half the original %v", got, want)
+	}
+
+	img := NewImg(200, 121)
+	NewCanvas(img).Arrow(10, 60, 190, 60, 10, 0xFFFF7700)
+	for y := 0; y <= 120; y++ {
+		for x := 0; x < img.W; x++ {
+			if got, mirror := img.Pix[y*img.W+x], img.Pix[(120-y)*img.W+x]; got != mirror {
+				t.Fatalf("arrow is not vertically symmetric at (%d,%d): %08x != %08x", x, y, got, mirror)
+			}
+		}
+	}
+	if got := img.Pix[60*img.W+183]; got == 0xFF000000 {
+		t.Fatal("size-10 stem should overlap the head without a gap")
+	}
+}
+
+func TestArrowHeadJointDoesNotOverdarken(t *testing.T) {
+	img := NewImg(64, 64)
+	NewCanvas(img).ArrowHead(50.5, 30.5, 1, 0, 12, 12, 0xFFFFFFFF)
+	if got := img.Pix[30*img.W+46]; got != 0xFF5E5E5E {
+		t.Fatalf("symmetric wing overlap should blend once: %08x", got)
 	}
 }
 

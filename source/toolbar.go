@@ -449,9 +449,10 @@ func drawToolIcon(c *Canvas, tool Tool, x, y, size float64, col uint32, t *Toolb
 		dx, dy := bx-ax, by-ay
 		dl := math.Hypot(dx, dy)
 		ux, uy := dx/dl, dy/dl
-		headLength, headHalfWidth := 6.5*k, 3.2*k
+		headLength := halfLengthRightAngleHead(6.5*k, 3.2*k)
+		headHalfWidth := headLength
 		headStrokeWidth := math.Max(1, headHalfWidth*0.45)
-		blendDepth := headLength * math.Min(0.625*headStrokeWidth, headHalfWidth) / headHalfWidth
+		blendDepth := arrowStemBlendDepth(lw, headStrokeWidth)
 		shaftX, shaftY := bx-ux*blendDepth, by-uy*blendDepth
 		c.StrokeLine(ax, ay, shaftX, shaftY, lw, col)
 		c.ArrowHead(bx, by, ux, uy, headLength, headHalfWidth, col)
