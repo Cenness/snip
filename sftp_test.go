@@ -123,6 +123,25 @@ func testClientKey(t *testing.T) (keyPath string, pub ssh.PublicKey) {
 	return keyPath, pub
 }
 
+func TestFileLinkParts(t *testing.T) {
+	tests := []struct {
+		fileName, name, extension string
+	}{
+		{"photo.png", "photo", ".png"},
+		{"quarterly.report.final.pdf", "quarterly.report.final", ".pdf"},
+		{"README", "README", ""},
+		{".env", ".env", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.fileName, func(t *testing.T) {
+			name, extension := fileLinkParts(tt.fileName)
+			if name != tt.name || extension != tt.extension {
+				t.Fatalf("fileLinkParts(%q) = (%q, %q), want (%q, %q)", tt.fileName, name, extension, tt.name, tt.extension)
+			}
+		})
+	}
+}
+
 func TestUploadEndToEnd(t *testing.T) {
 	if testing.Short() {
 		t.Skip("short mode")

@@ -203,6 +203,7 @@ func (app *App) onCaptureDone(res *CaptureResult) {
 
 func (app *App) upload(img *Img) {
 	job := &uploadJob{image: img, name: GenerateFileName(time.Now())}
+	logf("annotation upload %s: queued", job.name)
 	app.uploadMu.Lock()
 	app.uploadQueue = append(app.uploadQueue, job)
 	if !app.uploading {
@@ -243,19 +244,24 @@ func (app *App) finishUpload(failed *uploadJob) {
 }
 
 func (app *App) performUpload(job *uploadJob) {
+	started := time.Now()
+	logf("annotation upload %s: encoding PNG", job.name)
 	data, err := EncodePNG(job.image)
 	if err != nil {
+		logf("annotation upload %s: PNG encoding failed after %s: %v", job.name, time.Since(started).Round(time.Millisecond), err)
 		app.finishUpload(job)
 		app.balloon("PNG encoding failed. Click this notification to retry: "+err.Error(), true)
 		return
 	}
+	logf("annotation upload %s: PNG encoded (%d bytes); starting SFTP transfer", job.name, len(data))
 	remote, err := app.uploader.Upload(data, job.name)
 	if err != nil {
-		logf("upload %s: %v", job.name, err)
+		logf("annotation upload %s: SFTP transfer failed after %s: %v", job.name, time.Since(started).Round(time.Millisecond), err)
 		app.finishUpload(job)
 		app.balloon("Upload failed. Click this notification to retry: "+err.Error(), true)
 		return
 	}
+	logf("annotation upload %s: SFTP transfer completed in %s (%s)", job.name, time.Since(started).Round(time.Millisecond), remote)
 	app.finishUpload(nil)
 	link := app.cfg.BuildLink(job.name)
 	if err := setClipboardText(app.hwnd, link); err != nil {

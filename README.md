@@ -28,7 +28,7 @@ desktop content is synthetic; the toolbar and annotation UI are from the app.
 
 When SFTP is configured, start snip to register/update an Explorer menu item.
 Then right-click any file and choose **Upload to _host_** to upload it unchanged
-and copy a link. The generated remote name retains the file's extension.
+with its original file name and copy a link.
 
 Available tools: select, arrow, line, rectangle, ellipse, pen, text, text with
 arrow, pixelate, and crop. Right-click for undo/redo and other actions.
@@ -39,8 +39,9 @@ Edit the generated `config.yaml` beside `snip.exe`; changes take effect after
 restart. The file documents all settings and defaults. In particular:
 
 - `hotkey` sets the global capture shortcut (default `Alt+1`).
-- `link_template` controls the copied upload URL. `$1` is the generated file
-  name without an extension; `$2` includes the file's extension.
+- `link_template` controls the copied upload URL. `$1` is the file name without
+  an extension; `$2` includes the extension. Screenshot uploads use a generated
+  name, while Explorer uploads use the selected file name.
 - `sftp.host`, `sftp.user`, and `sftp.remote_dir` enable uploads. Use an
   OpenSSH private key (`sftp.private_key`), the default
   `%USERPROFILE%\.ssh\id_ed25519`, or the Windows OpenSSH agent. Host keys are

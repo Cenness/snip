@@ -38,10 +38,18 @@ func (c *Config) BuildLink(name string) string {
 	return c.BuildFileLink(name, ".png")
 }
 
-// BuildFileLink substitutes a generated name and its extension into the configured link template.
+// BuildFileLink substitutes a file name and its extension into the configured link template.
 func (c *Config) BuildFileLink(name, extension string) string {
 	s := strings.ReplaceAll(c.LinkTemplate, "$2", name+extension)
 	return strings.ReplaceAll(s, "$1", name)
+}
+
+func fileLinkParts(fileName string) (name, extension string) {
+	extension = filepath.Ext(fileName)
+	if extension == fileName {
+		extension = ""
+	}
+	return strings.TrimSuffix(fileName, extension), extension
 }
 
 // authMethods loads the configured private key and/or the ssh-agent.

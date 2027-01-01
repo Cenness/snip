@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"time"
 
 	"golang.org/x/sys/windows/registry"
 )
@@ -71,9 +70,8 @@ func runShellFileUpload(cfg *Config, path string) error {
 	if err != nil {
 		return fmt.Errorf("read selected file: %w", err)
 	}
-	name := GenerateFileName(time.Now())
-	ext := filepath.Ext(path)
-	fileName := name + ext
+	fileName := filepath.Base(path)
+	name, ext := fileLinkParts(fileName)
 	remote, err := NewUploader(cfg.SFTP).UploadFile(data, fileName)
 	if err != nil {
 		return err

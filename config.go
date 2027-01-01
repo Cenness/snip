@@ -62,7 +62,8 @@ notifications: true
 save_dir: ""
 
 # Link put on the clipboard after an upload.
-#   $1 = generated file name without extension, $2 = generated file name with extension.
+#   $1 = file name without extension, $2 = file name with extension.
+# Screenshot uploads use a generated name; Explorer uploads use the selected file name.
 link_template: "https://example.com/loc/$1"
 
 editor:
