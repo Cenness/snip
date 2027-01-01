@@ -29,3 +29,23 @@ jobs:
         run: |
           mkdir -p ../dist
           GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-H=windowsgui" -o ../dist/snip.exe .
+
+  windows-test:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: source/go.mod
+          cache-dependency-path: source/go.sum
+
+      - name: Vet Windows code
+        working-directory: source
+        run: go vet -unsafeptr=false ./...
+
+      - name: Run Windows tests
+        working-directory: source
+        run: go test ./...

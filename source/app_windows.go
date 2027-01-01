@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -26,6 +27,14 @@ type App struct {
 	uploader    *Uploader
 	hotkeySet   bool
 	hotkeyLabel string
+	uploadMu    sync.Mutex
+	uploading   bool
+	uploadQueue []*uploadJob
+}
+
+type uploadJob struct {
+	image *Img
+	name  string
 }
 
 var (
@@ -49,9 +58,13 @@ func appWndProc(h hwnd, m uint32, wp, lp uintptr) uintptr {
 	case wmAppTray:
 		switch uint32(lp) {
 		case wmLButtonUp:
-			app.startCapture()
+			if !app.retryUpload() {
+				app.startCapture()
+			}
 		case wmRButtonUp:
 			app.trayMenu()
+		case ninBalloonUserClick:
+			app.retryUpload()
 		}
 		return 0
 	case taskbarCreatedMsg:
@@ -70,7 +83,7 @@ func appWndProc(h hwnd, m uint32, wp, lp uintptr) uintptr {
 	return defWindowProc(h, m, wp, lp)
 }
 
-func runWindows(cfg *Config, cfgPath string, created bool) int {
+func runWindows(cfg *Config, cfgPath string, created bool, configErr error) int {
 	runtime.LockOSThread()
 	if !enablePerMonitorV2() {
 		logf("could not set per-monitor DPI awareness")
@@ -114,7 +127,9 @@ func runWindows(cfg *Config, cfgPath string, created bool) int {
 	app.icon = createAppIcon()
 	app.addTrayIcon()
 	app.registerHotkey()
-	if created {
+	if configErr != nil {
+		app.balloon("Configuration error: "+configErr.Error(), true)
+	} else if created {
 		app.balloon("Configuration created: "+cfgPath, false)
 	}
 
@@ -182,24 +197,67 @@ func (app *App) onCaptureDone(res *CaptureResult) {
 		if res.Image == nil {
 			return
 		}
-		go app.upload(res.Image)
+		app.upload(res.Image)
 	}
 }
 
 func (app *App) upload(img *Img) {
-	data, err := EncodePNG(img)
+	job := &uploadJob{image: img, name: GenerateFileName(time.Now())}
+	app.uploadMu.Lock()
+	app.uploadQueue = append(app.uploadQueue, job)
+	if !app.uploading {
+		app.startNextUploadLocked()
+	}
+	app.uploadMu.Unlock()
+}
+
+func (app *App) retryUpload() bool {
+	app.uploadMu.Lock()
+	defer app.uploadMu.Unlock()
+	if app.uploading {
+		return true
+	}
+	if len(app.uploadQueue) == 0 {
+		return false
+	}
+	app.startNextUploadLocked()
+	return true
+}
+
+func (app *App) startNextUploadLocked() {
+	job := app.uploadQueue[0]
+	app.uploadQueue = app.uploadQueue[1:]
+	app.uploading = true
+	go app.performUpload(job)
+}
+
+func (app *App) finishUpload(failed *uploadJob) {
+	app.uploadMu.Lock()
+	app.uploading = false
+	if failed != nil {
+		app.uploadQueue = append([]*uploadJob{failed}, app.uploadQueue...)
+	} else if len(app.uploadQueue) > 0 {
+		app.startNextUploadLocked()
+	}
+	app.uploadMu.Unlock()
+}
+
+func (app *App) performUpload(job *uploadJob) {
+	data, err := EncodePNG(job.image)
 	if err != nil {
-		app.balloon("PNG encoding failed: "+err.Error(), true)
+		app.finishUpload(job)
+		app.balloon("PNG encoding failed. Click this notification to retry: "+err.Error(), true)
 		return
 	}
-	name := GenerateFileName(time.Now())
-	remote, err := app.uploader.Upload(data, name)
+	remote, err := app.uploader.Upload(data, job.name)
 	if err != nil {
-		logf("upload %s: %v", name, err)
-		app.balloon("Upload failed: "+err.Error(), true)
+		logf("upload %s: %v", job.name, err)
+		app.finishUpload(job)
+		app.balloon("Upload failed. Click this notification to retry: "+err.Error(), true)
 		return
 	}
-	link := app.cfg.BuildLink(name)
+	app.finishUpload(nil)
+	link := app.cfg.BuildLink(job.name)
 	if err := setClipboardText(app.hwnd, link); err != nil {
 		logf("clipboard: %v", err)
 		app.balloon("Uploaded "+remote+" but the clipboard failed: "+err.Error(), true)

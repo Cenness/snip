@@ -39,5 +39,5 @@ func main() {
 	if cfg == nil {
 		cfg = DefaultConfig()
 	}
-	os.Exit(runWindows(cfg, cfgPath, created && err == nil))
+	os.Exit(runWindows(cfg, cfgPath, created && err == nil, err))
 }

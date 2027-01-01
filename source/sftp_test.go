@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/pem"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
@@ -20,8 +22,9 @@ import (
 
 // startTestSSH runs an in-process SSH server with an SFTP subsystem rooted at dir.
 // It accepts only the given client public key and records the negotiated algorithms.
-func startTestSSH(t *testing.T, dir string, clientKey ssh.PublicKey) (addr string, negotiated func() ssh.NegotiatedAlgorithms) {
+func startTestSSH(t *testing.T, dir string, clientKey ssh.PublicKey, stallSFTP ...bool) (addr string, negotiated func() ssh.NegotiatedAlgorithms) {
 	t.Helper()
+	stall := len(stallSFTP) != 0 && stallSFTP[0]
 	_, hostPriv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -76,6 +79,10 @@ func startTestSSH(t *testing.T, dir string, clientKey ssh.PublicKey) (addr strin
 						for req := range creqs {
 							if req.Type == "subsystem" && string(req.Payload[4:]) == "sftp" {
 								req.Reply(true, nil)
+								if stall {
+									_, _ = io.Copy(io.Discard, ch)
+									return
+								}
 								srv, err := sftp.NewServer(ch, sftp.WithServerWorkingDirectory(dir))
 								if err == nil {
 									go func() {
@@ -152,6 +159,9 @@ func TestUploadEndToEnd(t *testing.T) {
 	if err != nil || !bytes.Equal(got, data) {
 		t.Fatalf("uploaded file mismatch: %v", err)
 	}
+	if _, err := os.Stat(filepath.Join(dir, "uploads", "20260101AbCdEfG_.png.tmp")); !os.IsNotExist(err) {
+		t.Fatalf("temporary upload file should be renamed away, stat error: %v", err)
+	}
 	if na := negotiated(); na.KeyExchange != "mlkem768x25519-sha256" || na.HostKey != ssh.KeyAlgoED25519 {
 		t.Fatalf("expected post-quantum hybrid KEX and ed25519 host key, got %+v", na)
 	}
@@ -187,6 +197,60 @@ func TestUploadEndToEnd(t *testing.T) {
 	cfg4.KeyExchanges = []string{"mlkem768x25519-sha256"}
 	if _, err := NewUploader(cfg4).Upload(data, "pqonly"); err != nil {
 		t.Fatalf("pq-only upload: %v", err)
+	}
+}
+
+func TestUploadTimesOutOnStalledSFTP(t *testing.T) {
+	keyPath, pub := testClientKey(t)
+	addr, negotiated := startTestSSH(t, t.TempDir(), pub, true)
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	portNum, err := strconv.Atoi(port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := DefaultConfig().SFTP
+	cfg.Host, cfg.Port, cfg.User = host, portNum, "tester"
+	cfg.PrivateKey = keyPath
+	cfg.KnownHosts = filepath.Join(t.TempDir(), "known_hosts")
+	cfg.AcceptNewHostKey = true
+	up := NewUploader(cfg)
+	up.timeout = 250 * time.Millisecond
+
+	start := time.Now()
+	if _, err := up.Upload([]byte("data"), "stalled"); err == nil {
+		t.Fatal("stalled SFTP unexpectedly succeeded")
+	}
+	elapsed := time.Since(start)
+	if elapsed < 200*time.Millisecond || elapsed > 2*time.Second {
+		t.Fatalf("stalled SFTP returned outside its deadline window: %v", elapsed)
+	}
+	if got := negotiated(); got.KeyExchange == "" {
+		t.Fatal("test server did not complete the SSH handshake before stalling SFTP")
+	}
+}
+
+func TestUploadRejectsEmptyAlgorithmLists(t *testing.T) {
+	base := DefaultConfig().SFTP
+	base.Host, base.User, base.RemoteDir = "example.com", "tester", "/uploads"
+	tests := []struct {
+		name string
+		edit func(*SFTPCfg)
+	}{
+		{"key exchanges", func(c *SFTPCfg) { c.KeyExchanges = []string{} }},
+		{"host keys", func(c *SFTPCfg) { c.HostKeyAlgorithms = []string{} }},
+		{"ciphers", func(c *SFTPCfg) { c.Ciphers = []string{} }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := base
+			tt.edit(&cfg)
+			if _, err := NewUploader(cfg).Upload(nil, "empty-algorithms"); err == nil || !strings.Contains(err.Error(), "algorithm lists") {
+				t.Fatalf("empty algorithm list should fail closed, got %v", err)
+			}
+		})
 	}
 }
 

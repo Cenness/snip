@@ -186,9 +186,10 @@ const (
 	emLimitText     = 0x00C5
 	wmNull          = 0x0000
 
-	wmAppTray       = 0x8001
-	wmAppRender     = 0x8002
-	wmAppEditChange = 0x8003
+	wmAppTray           = 0x8001
+	wmAppRender         = 0x8002
+	wmAppEditChange     = 0x8003
+	ninBalloonUserClick = 0x0405
 )
 
 // Virtual keys

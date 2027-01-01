@@ -89,6 +89,7 @@ type editor struct {
 	dragMode                   dragMode
 	startX, startY, curX, curY int
 	handleIdx                  int
+	resizeBase                 Rect
 	offX, offY                 int
 	dragAnn                    int
 	dragMoved                  bool
@@ -488,6 +489,7 @@ func (e *editor) onDown(x, y int) {
 		if h := HandleAt(e.sel, e.handleSize(), x, y); h >= 0 {
 			e.dragMode = dragResize
 			e.handleIdx = h
+			e.resizeBase = e.sel
 			e.markChanged()
 			return
 		}
@@ -552,7 +554,7 @@ func (e *editor) onMouseMove(x, y int) {
 	case dragMoveSel:
 		e.sel = e.sel.Translate(x-e.offX-e.sel.X0, y-e.offY-e.sel.Y0).Clip(e.img.W, e.img.H)
 	case dragResize:
-		e.sel = resizeRect(e.sel, e.handleIdx, x, y).Clip(e.img.W, e.img.H)
+		e.resizeSelection(x, y)
 	case dragDraw:
 		if e.tool == ToolPen {
 			last := e.penPts[len(e.penPts)-1]
@@ -613,6 +615,15 @@ func resizeRect(r Rect, handle, x, y int) Rect {
 	return Rect{x0, y0, x1, y1}
 }
 
+func (e *editor) resizeSelection(x, y int) {
+	r := resizeRect(e.resizeBase, e.handleIdx, x, y)
+	e.sel = RectC(r.X0, r.Y0, r.X1, r.Y1).Clip(e.img.W, e.img.H)
+	e.hasSel = !e.sel.Empty()
+	if !e.hasSel {
+		e.sel = Rect{}
+	}
+}
+
 func (e *editor) clampToolbar() {
 	w, h := e.img.W, e.img.H
 	tw, th := e.tb.fullWidth(), e.tb.Rect.H()
@@ -633,6 +644,9 @@ func (e *editor) onUp(x, y int) {
 		}
 		e.tb.manual = false
 		e.tb.Place(e.sel, e.hasSel, e.primary, e.screenRect())
+	case dragResize:
+		x, y = clampInt(x, 0, e.img.W-1), clampInt(y, 0, e.img.H-1)
+		e.resizeSelection(x, y)
 	case dragDraw:
 		e.curX, e.curY = x, y
 		a := e.buildShape(readMods())
@@ -804,6 +818,7 @@ func (e *editor) pushUndo() {
 }
 
 func (e *editor) undoLast() {
+	e.cancelAnnotationDrag()
 	if len(e.undo) == 0 {
 		return
 	}
@@ -816,6 +831,7 @@ func (e *editor) undoLast() {
 }
 
 func (e *editor) redoLast() {
+	e.cancelAnnotationDrag()
 	if len(e.redo) == 0 {
 		return
 	}
@@ -831,11 +847,20 @@ func (e *editor) deleteAnn(i int) {
 	if i < 0 || i >= len(e.anns) {
 		return
 	}
+	e.cancelAnnotationDrag()
 	e.pushUndo()
 	e.anns = append(e.anns[:i], e.anns[i+1:]...)
 	e.selAnn = -1
 	e.markChanged()
 	e.renderNow()
+}
+
+func (e *editor) cancelAnnotationDrag() {
+	if e.dragMode == dragMoveAnn {
+		e.dragMode = dragNone
+		e.dragAnn = -1
+		e.dragMoved = false
+	}
 }
 
 // --- text tools ---
@@ -1043,6 +1068,19 @@ func (e *editor) crop(r Rect) {
 	for y := 0; y < r.H(); y++ {
 		copy(nimg.Pix[y*r.W():], e.img.Pix[(r.Y0+y)*e.img.W+r.X0:(r.Y0+y)*e.img.W+r.X1])
 	}
+	bmp, ptr, err := createDIB(nimg.W, nimg.H, e.frameDC)
+	if err != nil {
+		logf("crop buffer: %v", err)
+		return
+	}
+	if selectObject(e.frameDC, hgdiobj(bmp)) == 0 {
+		deleteObject(hgdiobj(bmp))
+		logf("crop buffer: SelectObject failed")
+		return
+	}
+	deleteObject(hgdiobj(e.frameBmp))
+	e.frameBmp = bmp
+	e.framePix = unsafe.Slice((*uint32)(ptr), nimg.W*nimg.H)
 	e.img = nimg
 	for _, a := range e.anns {
 		a.MoveBy(float64(-r.X0), float64(-r.Y0))
@@ -1053,16 +1091,6 @@ func (e *editor) crop(r Rect) {
 	e.sel = Rect{}
 	e.rebuildDim()
 
-	selectObject(e.frameDC, e.frameOld)
-	deleteObject(hgdiobj(e.frameBmp))
-	bmp, ptr, err := createDIB(nimg.W, nimg.H, e.frameDC)
-	if err != nil {
-		logf("crop buffer: %v", err)
-		return
-	}
-	e.frameBmp = bmp
-	e.frameOld = selectObject(e.frameDC, hgdiobj(bmp))
-	e.framePix = unsafe.Slice((*uint32)(ptr), nimg.W*nimg.H)
 	setWindowPos(e.hwnd, e.vx, e.vy, nimg.W, nimg.H, swpNoZOrder|swpNoActivate)
 	e.tb.manual = false
 	sr := e.screenRect()
@@ -1101,7 +1129,13 @@ func (e *editor) save() {
 		return
 	}
 	img := e.renderExport()
-	data, err := EncodePNG(img)
+	var data []byte
+	var err error
+	if img == nil || img.W <= 0 || img.H <= 0 {
+		err = fmt.Errorf("image is empty")
+	} else {
+		data, err = EncodePNG(img)
+	}
 	if err == nil {
 		err = os.WriteFile(path, data, 0o644)
 	}

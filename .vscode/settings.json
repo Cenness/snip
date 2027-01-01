@@ -1,6 +1,10 @@
 {
     "chat.tools.terminal.autoApprove": {
         "go": true,
-        "gofmt": true
+        "gofmt": true,
+        "go test": true,
+        "go build": true,
+        "go vet": true,
+        "/^go\\s+test\\b/": true
     }
 }

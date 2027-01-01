@@ -69,6 +69,33 @@ func TestLoadConfigCreatesFile(t *testing.T) {
 	}
 }
 
+func TestLoadConfigRejectsUnknownFields(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("sftpp:\n  host: example.com\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := LoadConfig(path); err == nil || !strings.Contains(err.Error(), "sftpp") {
+		t.Fatalf("unknown config field should be reported, got %v", err)
+	}
+}
+
+func TestLoadConfigPreservesEmptyAlgorithmLists(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("sftp:\n  key_exchanges: []\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _, err := LoadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.SFTP.KeyExchanges == nil || len(cfg.SFTP.KeyExchanges) != 0 {
+		t.Fatalf("explicitly empty key exchange list was replaced: %#v", cfg.SFTP.KeyExchanges)
+	}
+	if len(cfg.SFTP.HostKeyAlgorithms) == 0 || len(cfg.SFTP.Ciphers) == 0 {
+		t.Fatal("omitted algorithm lists should retain defaults")
+	}
+}
+
 func TestParseHotkey(t *testing.T) {
 	cases := []struct {
 		in   string

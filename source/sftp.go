@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -18,10 +19,11 @@ import (
 
 // Uploader uploads PNG files over SFTP.
 type Uploader struct {
-	cfg SFTPCfg
+	cfg     SFTPCfg
+	timeout time.Duration
 }
 
-func NewUploader(cfg SFTPCfg) *Uploader { return &Uploader{cfg: cfg} }
+func NewUploader(cfg SFTPCfg) *Uploader { return &Uploader{cfg: cfg, timeout: 20 * time.Second} }
 
 func (u *Uploader) Configured() bool {
 	return u.cfg.Host != "" && u.cfg.User != "" && u.cfg.RemoteDir != ""
@@ -165,11 +167,25 @@ func (u *Uploader) Upload(data []byte, name string) (string, error) {
 	if !u.Configured() {
 		return "", errors.New("sftp is not configured (sftp.host, sftp.user, sftp.remote_dir)")
 	}
+	if len(u.cfg.KeyExchanges) == 0 || len(u.cfg.HostKeyAlgorithms) == 0 || len(u.cfg.Ciphers) == 0 {
+		return "", errors.New("sftp SSH algorithm lists must not be empty")
+	}
+	timeout := u.timeout
+	if timeout <= 0 {
+		timeout = 20 * time.Second
+	}
 	auth, closeAgent, err := u.authMethods()
 	if err != nil {
 		return "", err
 	}
-	defer closeAgent()
+	agentClosed := false
+	closeAgentOnce := func() {
+		if !agentClosed {
+			closeAgent()
+			agentClosed = true
+		}
+	}
+	defer closeAgentOnce()
 	hkcb, err := u.hostKeyCallback()
 	if err != nil {
 		return "", err
@@ -179,16 +195,30 @@ func (u *Uploader) Upload(data []byte, name string) (string, error) {
 		Auth:              auth,
 		HostKeyCallback:   hkcb,
 		HostKeyAlgorithms: u.cfg.HostKeyAlgorithms,
-		Timeout:           20 * time.Second,
+		Timeout:           timeout,
 	}
 	cfg.KeyExchanges = u.cfg.KeyExchanges
 	cfg.Ciphers = u.cfg.Ciphers
 	addr := u.address()
-	cl, err := ssh.Dial("tcp", addr, cfg)
+	conn, err := net.DialTimeout("tcp", addr, timeout)
 	if err != nil {
 		return "", fmt.Errorf("connect %s: %w", addr, err)
 	}
-	closeAgent()
+	if err := conn.SetDeadline(time.Now().Add(timeout)); err != nil {
+		conn.Close()
+		return "", fmt.Errorf("set deadline for %s: %w", addr, err)
+	}
+	sshConn, chans, reqs, err := ssh.NewClientConn(conn, addr, cfg)
+	if err != nil {
+		conn.Close()
+		return "", fmt.Errorf("connect %s: %w", addr, err)
+	}
+	cl := ssh.NewClient(sshConn, chans, reqs)
+	if err := conn.SetDeadline(time.Now().Add(timeout)); err != nil {
+		cl.Close()
+		return "", fmt.Errorf("set upload deadline for %s: %w", addr, err)
+	}
+	closeAgentOnce()
 
 	sc, err := sftp.NewClient(cl)
 	if err != nil {
@@ -203,17 +233,33 @@ func (u *Uploader) Upload(data []byte, name string) (string, error) {
 	}()
 
 	remote := strings.TrimRight(u.cfg.RemoteDir, "/") + "/" + name + ".png"
-	f, err := sc.Create(remote)
+	temp := remote + ".tmp"
+	f, err := sc.Create(temp)
 	if err != nil {
-		return "", fmt.Errorf("create %s: %w (does remote_dir exist and is it writable?)", remote, err)
+		return "", fmt.Errorf("create %s: %w (does remote_dir exist and is it writable?)", temp, err)
 	}
-	if _, err := f.Write(data); err != nil {
+	complete := false
+	defer func() {
+		if !complete {
+			_ = sc.Remove(temp)
+		}
+	}()
+	if n, err := f.Write(data); err != nil {
 		f.Close()
-		return "", fmt.Errorf("write %s: %w", remote, err)
+		return "", fmt.Errorf("write %s: %w", temp, err)
+	} else if n != len(data) {
+		f.Close()
+		return "", fmt.Errorf("write %s: %w", temp, io.ErrShortWrite)
 	}
 	if err := f.Close(); err != nil {
-		return "", fmt.Errorf("close %s: %w", remote, err)
+		return "", fmt.Errorf("close %s: %w", temp, err)
 	}
-	sc.Chmod(remote, 0o644)
+	if err := sc.Chmod(temp, 0o644); err != nil {
+		return "", fmt.Errorf("chmod %s: %w", temp, err)
+	}
+	if err := sc.Rename(temp, remote); err != nil {
+		return "", fmt.Errorf("rename %s to %s: %w", temp, remote, err)
+	}
+	complete = true
 	return remote, nil
 }

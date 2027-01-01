@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"strconv"
@@ -140,7 +141,9 @@ func LoadConfig(path string) (cfg *Config, created bool, err error) {
 		return DefaultConfig(), true, nil
 	}
 	cfg = DefaultConfig()
-	if err := yaml.Unmarshal(data, cfg); err != nil {
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(cfg); err != nil {
 		return DefaultConfig(), false, fmt.Errorf("parse %s: %w", path, err)
 	}
 	cfg.normalize()
@@ -180,10 +183,6 @@ func (c *Config) normalize() {
 	}
 	if c.SFTP.Port <= 0 {
 		c.SFTP.Port = 22
-	}
-	if len(c.SFTP.KeyExchanges) == 0 || len(c.SFTP.HostKeyAlgorithms) == 0 || len(c.SFTP.Ciphers) == 0 {
-		d := DefaultConfig().SFTP
-		c.SFTP.KeyExchanges, c.SFTP.HostKeyAlgorithms, c.SFTP.Ciphers = d.KeyExchanges, d.HostKeyAlgorithms, d.Ciphers
 	}
 }
 
