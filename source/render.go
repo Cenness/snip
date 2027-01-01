@@ -222,6 +222,10 @@ func (c *Canvas) DashedRect(r Rect, col uint32, dash, phase int) {
 
 // StrokeLine draws an anti-aliased line with round caps.
 func (c *Canvas) StrokeLine(ax, ay, bx, by, width float64, col uint32) {
+	c.strokeLineCaps(ax, ay, bx, by, width, col, true, true)
+}
+
+func (c *Canvas) strokeLineCaps(ax, ay, bx, by, width float64, col uint32, roundA, roundB bool) {
 	if col>>24 == 0 {
 		return
 	}
@@ -241,12 +245,22 @@ func (c *Canvas) StrokeLine(ax, ay, bx, by, width float64, col uint32) {
 			px := float64(x-c.ox) + 0.5
 			var d float64
 			if l2 <= 0 {
-				d = math.Hypot(px-ax, py-ay)
+				if roundA || roundB {
+					d = math.Hypot(px-ax, py-ay)
+				} else {
+					continue
+				}
 			} else {
 				t := ((px-ax)*dx + (py-ay)*dy) / l2
 				if t < 0 {
+					if !roundA {
+						continue
+					}
 					t = 0
 				} else if t > 1 {
+					if !roundB {
+						continue
+					}
 					t = 1
 				}
 				d = math.Hypot(px-(ax+t*dx), py-(ay+t*dy))
@@ -263,11 +277,13 @@ func (c *Canvas) StrokeLine(ax, ay, bx, by, width float64, col uint32) {
 	}
 }
 
-// ArrowHead draws a filled arrow head whose tip is (tx, ty) and that points along (ux, uy).
+// ArrowHead draws two strokes that meet at a sharp tip.
 func (c *Canvas) ArrowHead(tx, ty, ux, uy, length, halfWidth float64, col uint32) {
 	nx, ny := -uy, ux
-	bx, by := tx-ux*length, ty-uy*length
-	c.FillPolygon([]Pt{{tx, ty}, {bx + nx*halfWidth, by + ny*halfWidth}, {bx - nx*halfWidth, by - ny*halfWidth}}, col)
+	wingX, wingY := tx-ux*length, ty-uy*length
+	strokeWidth := math.Max(1, halfWidth*0.45)
+	c.strokeLineCaps(wingX+nx*halfWidth, wingY+ny*halfWidth, tx, ty, strokeWidth, col, true, false)
+	c.strokeLineCaps(wingX-nx*halfWidth, wingY-ny*halfWidth, tx, ty, strokeWidth, col, true, false)
 }
 
 // Arrow draws a line from a to b with an arrow head at b. Endpoints are snapped to pixel centers.
@@ -275,48 +291,20 @@ func (c *Canvas) Arrow(ax, ay, bx, by, width float64, col uint32) {
 	ax, ay, bx, by = ax+0.5, ay+0.5, bx+0.5, by+0.5
 	dx, dy := bx-ax, by-ay
 	l := math.Hypot(dx, dy)
-	hl := math.Max(18, 11*width)
-	hw := math.Max(9, 4.5*width)
-	notchDepth := hl * 0.3
 	if l < 1 {
 		c.StrokeLine(ax, ay, bx, by, width, col)
 		return
 	}
 	ux, uy := dx/l, dy/l
-	if l < hl+notchDepth {
-		k := l / (hl + notchDepth)
-		hl *= k
-		hw *= k
-		notchDepth *= k
-	}
+	hl := math.Min(math.Max(18, 11*width), l)
+	hw := math.Max(9, 4.5*width) * hl / math.Max(18, 11*width)
 	nx, ny := -uy, ux
 	wingX, wingY := bx-ux*hl, by-uy*hl
-	shaftBaseX, shaftBaseY := wingX-ux*notchDepth, wingY-uy*notchDepth
-	shaftHalfWidth := math.Max(width*1.2, 3)
-	c.FillPolygon([]Pt{
-		{ax, ay},
-		{shaftBaseX - nx*shaftHalfWidth, shaftBaseY - ny*shaftHalfWidth},
-		{shaftBaseX, shaftBaseY},
-		{wingX - nx*hw, wingY - ny*hw},
-		{bx, by},
-	}, col)
-	c.FillPolygon([]Pt{
-		{ax, ay},
-		{shaftBaseX + nx*shaftHalfWidth, shaftBaseY + ny*shaftHalfWidth},
-		{shaftBaseX, shaftBaseY},
-		{wingX + nx*hw, wingY + ny*hw},
-		{bx, by},
-	}, shadeArrowColor(col))
-	armWidth := math.Max(1, hw*0.52)
-	c.StrokeLine(bx, by, wingX-nx*hw, wingY-ny*hw, armWidth, col)
-	c.StrokeLine(bx, by, wingX+nx*hw, wingY+ny*hw, armWidth, shadeArrowColor(col))
-}
-
-func shadeArrowColor(col uint32) uint32 {
-	return col&0xFF000000 |
-		((col>>16)&255)*220/255<<16 |
-		((col>>8)&255)*220/255<<8 |
-		(col&255)*220/255
+	armWidth := math.Max(1, width)
+	blendDepth := hl * math.Min(0.625*armWidth, hw) / hw
+	c.strokeLineCaps(ax, ay, bx-ux*blendDepth, by-uy*blendDepth, width, col, true, false)
+	c.strokeLineCaps(wingX+nx*hw, wingY+ny*hw, bx, by, armWidth, col, true, false)
+	c.strokeLineCaps(wingX-nx*hw, wingY-ny*hw, bx, by, armWidth, col, true, false)
 }
 
 // SnapLine constrains the end point so the line angle is a multiple of 45 degrees.

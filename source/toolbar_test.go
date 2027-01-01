@@ -25,3 +25,51 @@ func TestToolbarPlaceKeepsDragHandleOnScreen(t *testing.T) {
 		t.Fatalf("moving toolbar did not move controls: got %+v, want %+v", got, want)
 	}
 }
+
+func TestToolbarColorPaletteLayoutAndItems(t *testing.T) {
+	font := NewFont("Segoe UI", 12, false, 0)
+	defer font.Close()
+	var tb Toolbar
+	tb.Layout(1, font, font)
+	screen := Rect{0, 0, 1000, 640}
+	tb.Place(Rect{}, false, screen, screen)
+	tb.toggleColorPalette(screen)
+
+	if !tb.paletteOpen || tb.paletteRect.Empty() {
+		t.Fatal("color button should open a non-empty palette")
+	}
+	if got := tb.colorPaletteItemAt(tb.paletteRect.X0, tb.paletteRect.Y0); got != -1 {
+		t.Fatalf("palette padding should not select a color: %d", got)
+	}
+	for i := 0; i < 10; i++ {
+		cell := tb.colorPaletteCell(i)
+		x, y := cell.Center()
+		if got := tb.colorPaletteItemAt(x, y); got != i {
+			t.Fatalf("palette cell %d maps to item %d", i, got)
+		}
+	}
+	img := NewImg(screen.W(), screen.H())
+	tb.Draw(NewCanvas(img))
+	swatchX, swatchY := tb.colorPaletteCell(0).Center()
+	if got := img.Pix[swatchY*img.W+swatchX]; got != colorPalette[0] {
+		t.Fatalf("first default swatch rendered as %08x, want %08x", got, colorPalette[0])
+	}
+	if got := colorPalette[0]; got != 0xFFF10B19 {
+		t.Fatalf("unexpected default red swatch: %08x", got)
+	}
+
+	tb.moveTo(tb.Rect.X0+25, tb.Rect.Y0+10)
+	x, y := tb.colorPaletteCell(9).Center()
+	if got := tb.colorPaletteItemAt(x, y); got != 9 {
+		t.Fatalf("native picker item after moving toolbar = %d, want 9", got)
+	}
+	tb.closeColorPalette()
+	if got := tb.colorPaletteItemAt(tb.paletteRect.X0, tb.paletteRect.Y0); got != -1 {
+		t.Fatalf("closed palette should not receive clicks: %d", got)
+	}
+	tb.toggleColorPalette(screen)
+	tb.toggleColorPalette(screen)
+	if tb.paletteOpen || !tb.paletteRect.Empty() {
+		t.Fatal("toggling the palette closed should clear its hit area")
+	}
+}

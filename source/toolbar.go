@@ -20,6 +20,11 @@ const (
 
 var toolOrder = []Tool{ToolSelect, ToolArrow, ToolLine, ToolRect, ToolEllipse, ToolPen, ToolText, ToolCallout, ToolPixelate, ToolCrop}
 
+var colorPalette = [...]uint32{
+	0xFFF10B19, 0xFF2368B8, 0xFFFF6500, 0xFF111111, 0xFFF5F5F5,
+	0xFFE500C5, 0xFF4FE000, 0xFFFFDD00, 0xFF929292,
+}
+
 var toolNames = map[Tool]string{
 	ToolSelect: "Select", ToolArrow: "Arrow", ToolLine: "Line", ToolRect: "Rectangle", ToolEllipse: "Ellipse",
 	ToolPen: "Pen", ToolText: "Text", ToolCallout: "Text with arrow", ToolPixelate: "Pixelate", ToolCrop: "Crop",
@@ -59,6 +64,11 @@ type Toolbar struct {
 	iconFont  *Font
 	iconMasks map[string]*TextMask
 	dividers  []int
+
+	paletteOpen  bool
+	paletteRect  Rect
+	paletteHover int
+	screen       Rect
 }
 
 // Layout computes the item rectangles at the given DPI scale. The toolbar is positioned at (0, 0).
@@ -66,7 +76,9 @@ func (t *Toolbar) Layout(scale float64, uiFont, iconFont *Font) {
 	t.scale = scale
 	t.uiFont, t.iconFont = uiFont, iconFont
 	t.iconMasks = nil
-	t.Hover, t.Pressed = -1, -1
+	t.Hover, t.Pressed, t.paletteHover = -1, -1, -1
+	t.paletteOpen = false
+	t.paletteRect = Rect{}
 	s := scale
 	pad := int(7 * s)
 	h := int(40 * s)
@@ -122,6 +134,7 @@ func (t *Toolbar) moveTo(x, y int) {
 	}
 	t.Rect = Rect{x, y, x + w, y + h}
 	t.Tab = Rect{x + w - overlap, y + (h-th)/2, x + w + tw - overlap, y + (h-th)/2 + th}
+	t.layoutColorPalette()
 }
 
 func (t *Toolbar) fullWidth() int {
@@ -131,6 +144,7 @@ func (t *Toolbar) fullWidth() int {
 // Place positions the toolbar below the selection (or above when there is no room),
 // or at the bottom of the primary monitor when nothing is selected.
 func (t *Toolbar) Place(sel Rect, hasSel bool, primary, screen Rect) {
+	t.screen = screen
 	if t.manual {
 		return
 	}
@@ -154,6 +168,67 @@ func (t *Toolbar) Place(sel Rect, hasSel bool, primary, screen Rect) {
 	x = clampInt(x, screen.X0, max(screen.X1-fullW, screen.X0))
 	y = clampInt(y, screen.Y0, max(screen.Y1-h, screen.Y0))
 	t.moveTo(x, y)
+}
+
+func (t *Toolbar) toggleColorPalette(screen Rect) {
+	if t.paletteOpen {
+		t.closeColorPalette()
+		return
+	}
+	t.screen = screen
+	t.paletteOpen = true
+	t.paletteHover = -1
+	t.layoutColorPalette()
+}
+
+func (t *Toolbar) closeColorPalette() {
+	t.paletteOpen = false
+	t.paletteHover = -1
+	t.paletteRect = Rect{}
+}
+
+func (t *Toolbar) layoutColorPalette() {
+	if !t.paletteOpen {
+		return
+	}
+	cellW, cellH := max(1, int(41*t.scale)), max(1, int(25*t.scale))
+	gap, pad := max(1, int(5*t.scale)), max(2, int(6*t.scale))
+	w := 2*pad + 5*cellW + 4*gap
+	h := 2*pad + 2*cellH + gap
+	colorRect := t.items[0].Rect
+	x := clampInt(colorRect.X0, t.screen.X0, max(t.screen.X1-w, t.screen.X0))
+	y := t.Rect.Y1 + gap
+	if y+h > t.screen.Y1 {
+		y = t.Rect.Y0 - gap - h
+	}
+	y = clampInt(y, t.screen.Y0, max(t.screen.Y1-h, t.screen.Y0))
+	t.paletteRect = Rect{x, y, x + w, y + h}
+}
+
+func (t *Toolbar) colorPaletteCell(index int) Rect {
+	if index < 0 || index >= 10 || t.paletteRect.Empty() {
+		return Rect{}
+	}
+	cellW, cellH := max(1, int(41*t.scale)), max(1, int(25*t.scale))
+	gap, pad := max(1, int(5*t.scale)), max(2, int(6*t.scale))
+	return Rect{
+		t.paletteRect.X0 + pad + index%5*(cellW+gap),
+		t.paletteRect.Y0 + pad + index/5*(cellH+gap),
+		t.paletteRect.X0 + pad + index%5*(cellW+gap) + cellW,
+		t.paletteRect.Y0 + pad + index/5*(cellH+gap) + cellH,
+	}
+}
+
+func (t *Toolbar) colorPaletteItemAt(x, y int) int {
+	if !t.paletteOpen || !t.paletteRect.Contains(x, y) {
+		return -1
+	}
+	for i := 0; i < 10; i++ {
+		if t.colorPaletteCell(i).Contains(x, y) {
+			return i
+		}
+	}
+	return -1
 }
 
 func clampInt(v, lo, hi int) int { return max(lo, min(hi, v)) }
@@ -291,6 +366,59 @@ func (t *Toolbar) Draw(c *Canvas) {
 			}
 		}
 	}
+	if t.paletteOpen {
+		t.drawColorPalette(c)
+	}
+}
+
+func (t *Toolbar) drawColorPalette(c *Canvas) {
+	r := t.paletteRect
+	s := t.scale
+	p := max(1, int(3*s))
+	c.FillRoundRect(r.Inflate(2).Translate(0, int(2*s)), 6*s, 0x50000000)
+	c.FillRoundRect(r, 5*s, 0xFF22262E)
+	c.StrokeRectIn(r, 5*s, 1, 0xFF090B0F)
+	for i := 0; i < 10; i++ {
+		cell := t.colorPaletteCell(i)
+		tile := Rect{cell.X0 + p, cell.Y0 + p, cell.X1 - p, cell.Y1 - p}
+		bg := uint32(0xFF080A0D)
+		border := uint32(0xFF4B515B)
+		if i == t.paletteHover {
+			bg = 0xFF353B46
+			border = 0xFF8CA6C8
+		}
+		c.FillRoundRect(tile, 3*s, bg)
+		c.StrokeRectIn(tile, 3*s, 1, border)
+		insetX, insetY := max(2, int(7*s)), max(2, int(4*s))
+		swatch := Rect{tile.X0 + insetX, tile.Y0 + insetY, tile.X1 - insetX, tile.Y1 - insetY}
+		if i < len(colorPalette) {
+			c.FillRoundRect(swatch, 2*s, colorPalette[i])
+			if colorPalette[i] == t.Color {
+				c.StrokeRectIn(swatch, 2*s, 1, 0xFFFFFFFF)
+			}
+		} else {
+			x, y := swatch.Center()
+			drawPaletteColorWheel(c, float64(x), float64(y), float64(min(swatch.W(), swatch.H()))/2-0.5*s, s)
+		}
+	}
+}
+
+func drawPaletteColorWheel(c *Canvas, cx, cy, radius, scale float64) {
+	colors := [...]uint32{
+		0xFFFF3030, 0xFFFF8A20, 0xFFFFE52E, 0xFF6CE23A,
+		0xFF24D9A0, 0xFF26C9EA, 0xFF3478F6, 0xFF6548E8,
+		0xFFB03CE2, 0xFFEA42B4, 0xFFF64A78, 0xFFFF3030,
+	}
+	for i, col := range colors {
+		start := (float64(i)*30 - 90) * math.Pi / 180
+		pts := []Pt{{X: cx, Y: cy}}
+		for step := 0; step <= 4; step++ {
+			a := start + float64(step)*math.Pi/24
+			pts = append(pts, Pt{cx + math.Cos(a)*radius, cy + math.Sin(a)*radius})
+		}
+		c.FillPolygon(pts, col)
+	}
+	c.StrokeEllipse(cx, cy, radius, radius, math.Max(0.8*scale, 1), 0xFFD8DCE3)
 }
 
 func drawLabel(c *Canvas, m *TextMask, r Rect, col uint32) {
@@ -321,15 +449,12 @@ func drawToolIcon(c *Canvas, tool Tool, x, y, size float64, col uint32, t *Toolb
 		dx, dy := bx-ax, by-ay
 		dl := math.Hypot(dx, dy)
 		ux, uy := dx/dl, dy/dl
-		nx, ny := -uy, ux
-		shaftX, shaftY := bx-ux*6.5*k, by-uy*6.5*k
-		c.FillPolygon([]Pt{
-			{ax + nx*0.45*k, ay + ny*0.45*k},
-			{shaftX + nx*1.6*k, shaftY + ny*1.6*k},
-			{shaftX - nx*1.6*k, shaftY - ny*1.6*k},
-			{ax - nx*0.45*k, ay - ny*0.45*k},
-		}, col)
-		c.ArrowHead(bx, by, ux, uy, 6.5*k, 3.2*k, col)
+		headLength, headHalfWidth := 6.5*k, 3.2*k
+		headStrokeWidth := math.Max(1, headHalfWidth*0.45)
+		blendDepth := headLength * math.Min(0.625*headStrokeWidth, headHalfWidth) / headHalfWidth
+		shaftX, shaftY := bx-ux*blendDepth, by-uy*blendDepth
+		c.StrokeLine(ax, ay, shaftX, shaftY, lw, col)
+		c.ArrowHead(bx, by, ux, uy, headLength, headHalfWidth, col)
 	case ToolLine:
 		ln(3.5, 12.5, 12.5, 3.5, lw)
 	case ToolRect:

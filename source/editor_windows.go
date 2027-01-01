@@ -446,6 +446,31 @@ func (e *editor) onDown(x, y int) {
 	setFocus(e.hwnd)
 	e.curX, e.curY = x, y
 	e.startX, e.startY = x, y
+	if e.toolbarReady && e.tb.paletteOpen {
+		if paletteItem := e.tb.colorPaletteItemAt(x, y); paletteItem >= 0 {
+			e.tb.closeColorPalette()
+			if paletteItem == len(colorPalette) {
+				e.pickColor()
+			} else {
+				e.color = colorPalette[paletteItem]
+				e.tb.Color = e.color
+				e.markChanged()
+			}
+			e.renderNow()
+			return
+		}
+		if e.tb.paletteRect.Contains(x, y) {
+			e.tb.closeColorPalette()
+			e.renderNow()
+			return
+		}
+		if idx := e.tb.ItemAt(x, y); idx >= 0 && e.tb.items[idx].Kind == tbColor {
+			e.tb.closeColorPalette()
+			e.renderNow()
+			return
+		}
+		e.tb.closeColorPalette()
+	}
 
 	if e.toolbarReady && e.tb.Tab.Contains(x, y) {
 		e.dragMode = dragToolbar
@@ -511,8 +536,13 @@ func (e *editor) onMouseMove(x, y int) {
 		if e.toolbarReady && !e.tb.Tab.Contains(x, y) {
 			hover = e.tb.ItemAt(x, y)
 		}
-		if hover != e.tb.Hover {
+		paletteHover := -1
+		if e.toolbarReady {
+			paletteHover = e.tb.colorPaletteItemAt(x, y)
+		}
+		if hover != e.tb.Hover || paletteHover != e.tb.paletteHover {
 			e.tb.Hover = hover
+			e.tb.paletteHover = paletteHover
 			e.dirty = true
 			e.requestRender()
 		}
@@ -628,7 +658,7 @@ func (e *editor) onUp(x, y int) {
 }
 
 func (e *editor) onDoubleClick(x, y int) {
-	if e.toolbarReady && (e.tb.Tab.Contains(x, y) || e.tb.ItemAt(x, y) >= 0) {
+	if e.toolbarReady && (e.tb.Tab.Contains(x, y) || e.tb.ItemAt(x, y) >= 0 || e.tb.paletteRect.Contains(x, y)) {
 		return
 	}
 	if e.tool == ToolSelect {
@@ -647,6 +677,10 @@ func (e *editor) onDoubleClick(x, y int) {
 }
 
 func (e *editor) onRightClick(x, y int) {
+	if e.tb.paletteOpen {
+		e.tb.closeColorPalette()
+		e.renderNow()
+	}
 	e.commitEdit()
 	e.popupMenu(x, y)
 }
@@ -670,7 +704,7 @@ func (e *editor) onWheel(delta int16) {
 func (e *editor) onItemClick(idx, x, y int) {
 	switch e.tb.items[idx].Kind {
 	case tbColor:
-		e.pickColor()
+		e.tb.toggleColorPalette(e.screenRect())
 	case tbSlider:
 		e.dragMode = dragSlider
 		e.size = e.tb.SliderValue(e.tb.items[idx].Rect, x)
@@ -1179,6 +1213,11 @@ func (e *editor) onKey(vk uint32) {
 	ctrl := keyDown(vkControl)
 	switch vk {
 	case vkEscape:
+		if e.tb.paletteOpen {
+			e.tb.closeColorPalette()
+			e.renderNow()
+			return
+		}
 		e.cancel()
 	case vkReturn, vkSpace:
 		e.confirm()
@@ -1214,7 +1253,7 @@ func (e *editor) onKey(vk uint32) {
 func (e *editor) currentCursor() hcursor {
 	x, y := e.mouseX, e.mouseY
 	arrow := loadCursor(32512)
-	if e.toolbarReady && (e.tb.Tab.Contains(x, y) || e.tb.ItemAt(x, y) >= 0) {
+	if e.toolbarReady && (e.tb.Tab.Contains(x, y) || e.tb.ItemAt(x, y) >= 0 || e.tb.paletteRect.Contains(x, y)) {
 		return arrow
 	}
 	if e.dragMode == dragMoveSel || e.dragMode == dragToolbar {
