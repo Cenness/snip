@@ -218,6 +218,14 @@ func TestArrowHeadJointDoesNotOverdarken(t *testing.T) {
 	}
 }
 
+func TestArrowShaftAndHeadJointBlendsOnce(t *testing.T) {
+	img := NewImg(160, 64)
+	NewCanvas(img).Arrow(10, 30, 150, 30, 4, 0x80FF7700)
+	if got, want := img.Pix[30*img.W+147], uint32(0xFF803B00); got != want {
+		t.Fatalf("shaft/head joint should blend once: got %08x, want %08x", got, want)
+	}
+}
+
 func TestDrawSelectionOmitsResizeHandles(t *testing.T) {
 	const background = uint32(0xFF234567)
 	img := NewImg(40, 40)

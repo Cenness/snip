@@ -340,6 +340,81 @@ func arrowStemBlendDepth(stemWidth, headWidth float64) float64 {
 	return (stemWidth + headWidth) / (2 * math.Sqrt2)
 }
 
+func (c *Canvas) strokeArrow(ax, ay, bx, by, shaftWidth, headWidth float64, col uint32) {
+	if col>>24 == 0 {
+		return
+	}
+	shaftWidth = math.Max(1, shaftWidth)
+	headWidth = math.Max(1, headWidth)
+	dx, dy := bx-ax, by-ay
+	l := math.Hypot(dx, dy)
+	if l == 0 {
+		c.StrokeLine(ax, ay, bx, by, shaftWidth, col)
+		return
+	}
+	ux, uy := dx/l, dy/l
+	nx, ny := -uy, ux
+	nominalLength := math.Max(18, 11*shaftWidth)
+	nominalHalfWidth := math.Max(9, 4.5*shaftWidth)
+	hl := math.Min(nominalLength, l)
+	hw := nominalHalfWidth * hl / nominalLength
+	hl = halfLengthRightAngleHead(hl, hw)
+	hw = hl
+	wingX, wingY := bx-ux*hl, by-uy*hl
+	ax1, ay1 := wingX+nx*hw, wingY+ny*hw
+	bx1, by1 := wingX-nx*hw, wingY-ny*hw
+	r := math.Max(shaftWidth, headWidth) / 2
+	x0, y0, x1, y1 := c.clipRect(Rect{
+		int(math.Floor(math.Min(math.Min(ax, math.Min(ax1, bx1)), bx)-r)) - 1,
+		int(math.Floor(math.Min(math.Min(ay, math.Min(ay1, by1)), by)-r)) - 1,
+		int(math.Ceil(math.Max(math.Max(ax, math.Max(ax1, bx1)), bx)+r)) + 1,
+		int(math.Ceil(math.Max(math.Max(ay, math.Max(ay1, by1)), by)+r)) + 1,
+	})
+	distanceToSegment := func(px, py, sx, sy, ex, ey float64, roundStart, roundEnd bool) float64 {
+		dx, dy := ex-sx, ey-sy
+		l2 := dx*dx + dy*dy
+		if l2 == 0 {
+			if roundStart || roundEnd {
+				return math.Hypot(px-sx, py-sy)
+			}
+			return math.Inf(1)
+		}
+		t := ((px-sx)*dx + (py-sy)*dy) / l2
+		if t < 0 {
+			if !roundStart {
+				return math.Inf(1)
+			}
+			t = 0
+		} else if t > 1 {
+			if !roundEnd {
+				return math.Inf(1)
+			}
+			t = 1
+		}
+		return math.Hypot(px-(sx+t*dx), py-(sy+t*dy))
+	}
+	shaftRadius, headRadius := shaftWidth/2, headWidth/2
+	for y := y0; y < y1; y++ {
+		py := float64(y-c.oy) + 0.5
+		for x := x0; x < x1; x++ {
+			px := float64(x-c.ox) + 0.5
+			shaftDistance := distanceToSegment(px, py, ax, ay, bx, by, true, false)
+			headDistance := math.Min(
+				distanceToSegment(px, py, ax1, ay1, bx, by, true, true),
+				distanceToSegment(px, py, bx1, by1, bx, by, true, true),
+			)
+			coverage := math.Max(shaftRadius+0.5-shaftDistance, headRadius+0.5-headDistance)
+			if coverage <= 0 {
+				continue
+			}
+			if coverage > 1 {
+				coverage = 1
+			}
+			c.blendBuf(x, y, col, int(coverage*255))
+		}
+	}
+}
+
 // Arrow draws a line from a to b with an arrow head at b. Endpoints are snapped to pixel centers.
 func (c *Canvas) Arrow(ax, ay, bx, by, width float64, col uint32) {
 	ax, ay, bx, by = ax+0.5, ay+0.5, bx+0.5, by+0.5
@@ -349,17 +424,8 @@ func (c *Canvas) Arrow(ax, ay, bx, by, width float64, col uint32) {
 		c.StrokeLine(ax, ay, bx, by, width, col)
 		return
 	}
-	ux, uy := dx/l, dy/l
-	nominalLength := math.Max(18, 11*width)
-	nominalHalfWidth := math.Max(9, 4.5*width)
-	hl := math.Min(nominalLength, l)
-	hw := nominalHalfWidth * hl / nominalLength
-	hl = halfLengthRightAngleHead(hl, hw)
-	hw = hl
 	armWidth := math.Max(1, width)
-	blendDepth := math.Min(arrowStemBlendDepth(width, armWidth), hl)
-	c.strokeLineCaps(ax, ay, bx-ux*blendDepth, by-uy*blendDepth, width, col, true, false)
-	c.strokeArrowHead(bx, by, ux, uy, hl, hw, armWidth, col)
+	c.strokeArrow(ax, ay, bx, by, width, armWidth, col)
 }
 
 // SnapLine constrains the end point so the line angle is a multiple of 45 degrees.
