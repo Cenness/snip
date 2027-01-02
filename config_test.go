@@ -31,12 +31,17 @@ func TestDefaultConfig(t *testing.T) {
 func TestLoadConfigTheme(t *testing.T) {
 	for _, mode := range []string{"auto", "light", "dark"} {
 		path := filepath.Join(t.TempDir(), "config.yaml")
-		if err := os.WriteFile(path, []byte("theme: "+mode+"\n"), 0o644); err != nil {
+		data := []byte("theme: " + mode + "\n")
+		if err := os.WriteFile(path, data, 0o644); err != nil {
 			t.Fatal(err)
 		}
 		cfg, _, err := LoadConfig(path)
 		if err != nil || cfg.Theme != mode {
 			t.Fatalf("LoadConfig theme %q: cfg=%+v err=%v", mode, cfg, err)
+		}
+		got, err := os.ReadFile(path)
+		if err != nil || string(got) != string(data) {
+			t.Fatalf("LoadConfig changed explicit theme config: data=%q err=%v", got, err)
 		}
 	}
 
@@ -46,6 +51,26 @@ func TestLoadConfigTheme(t *testing.T) {
 	}
 	if _, _, err := LoadConfig(path); err == nil || !strings.Contains(err.Error(), "theme") {
 		t.Fatalf("invalid theme should be reported, got %v", err)
+	}
+}
+
+func TestLoadConfigAddsThemeToExistingConfig(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	original := []byte("hotkey: Ctrl+Shift+F3\neditor:\n  size: 7.5\n")
+	if err := os.WriteFile(path, original, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, created, err := LoadConfig(path)
+	if err != nil || created || cfg.Theme != "auto" {
+		t.Fatalf("LoadConfig: created=%v cfg=%+v err=%v", created, cfg, err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(got), string(original)) || !strings.Contains(string(got), "\ntheme: auto\n") {
+		t.Fatalf("existing config was not preserved and updated: %q", got)
 	}
 }
 

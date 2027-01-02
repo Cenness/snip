@@ -154,7 +154,49 @@ func LoadConfig(path string) (cfg *Config, created bool, err error) {
 	if err := cfg.normalize(); err != nil {
 		return nil, false, fmt.Errorf("parse %s: %w", path, err)
 	}
+	var document yaml.Node
+	if err := yaml.Unmarshal(data, &document); err != nil {
+		return nil, false, fmt.Errorf("parse %s: %w", path, err)
+	}
+	if !hasConfigKey(&document, "theme") {
+		if err := appendDefaultTheme(path, data); err != nil {
+			return cfg, false, fmt.Errorf("update %s to expose the theme setting: %w", path, err)
+		}
+	}
 	return cfg, false, nil
+}
+
+func hasConfigKey(document *yaml.Node, key string) bool {
+	if document.Kind != yaml.DocumentNode || len(document.Content) == 0 {
+		return false
+	}
+	root := document.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return false
+	}
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == key {
+			return true
+		}
+	}
+	return false
+}
+
+func appendDefaultTheme(path string, data []byte) error {
+	const setting = "# UI theme: auto follows the Windows app theme; light or dark forces a theme.\ntheme: auto\n"
+	prefix := "\n"
+	if len(data) == 0 || data[len(data)-1] == '\n' {
+		prefix = ""
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write([]byte(prefix + "\n" + setting)); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 func (c *Config) normalize() error {
