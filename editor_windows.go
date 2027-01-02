@@ -78,7 +78,7 @@ type editor struct {
 	toolbarReady bool
 	tool         Tool
 	color        uint32
-	size         int
+	size         float64
 
 	anns   []*Annotation
 	undo   [][]*Annotation
@@ -331,11 +331,11 @@ func (e *editor) close(res *CaptureResult) {
 
 // --- geometry helpers ---
 
-func (e *editor) screenRect() Rect { return Rect{0, 0, e.img.W, e.img.H} }
-func (e *editor) dragRect() Rect   { return RectC(e.startX, e.startY, e.curX, e.curY) }
-func (e *editor) handleSize() int  { return max(8, scalePx(8, e.scale)) }
-func (e *editor) penWidth() int    { return max(1, int(math.Round(float64(e.size)*e.scale))) }
-func (e *editor) padPx() float64   { return math.Max(3, math.Round(4*e.scale)) }
+func (e *editor) screenRect() Rect  { return Rect{0, 0, e.img.W, e.img.H} }
+func (e *editor) dragRect() Rect    { return RectC(e.startX, e.startY, e.curX, e.curY) }
+func (e *editor) handleSize() int   { return max(8, scalePx(8, e.scale)) }
+func (e *editor) penWidth() float64 { return math.Max(1, e.size*e.scale) }
+func (e *editor) padPx() float64    { return math.Max(3, math.Round(4*e.scale)) }
 func (e *editor) pixSize() int {
 	return max(2, int(math.Round(float64(e.cfg.Editor.PixelateSize)*e.scale)))
 }
@@ -732,11 +732,11 @@ func (e *editor) onRightClick(x, y int) {
 func (e *editor) onWheel(delta int16) {
 	v := e.size
 	if delta > 0 {
-		v++
+		v += 0.25
 	} else {
-		v--
+		v -= 0.25
 	}
-	v = clampInt(v, e.tb.Min, e.tb.Max)
+	v = math.Max(e.tb.Min, math.Min(e.tb.Max, v))
 	if v != e.size {
 		e.size = v
 		e.tb.Value = v

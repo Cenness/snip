@@ -23,7 +23,7 @@ type Config struct {
 
 type EditorCfg struct {
 	Color         string  `yaml:"color"`
-	Size          int     `yaml:"size"`
+	Size          float64 `yaml:"size"`
 	Font          string  `yaml:"font"`
 	FontSize      int     `yaml:"font_size"`
 	SelectionDim  float64 `yaml:"selection_dim"`
@@ -72,7 +72,7 @@ theme: auto
 
 editor:
   color: "#FF4000"               # default annotation color (#RRGGBB or #AARRGGBB)
-  size: 4                        # default line width (1-10)
+  size: 4                        # default line width (1-10, fractional values supported)
   font: "Segoe UI"
   font_size: 18                  # text size in px at 100% scaling
   selection_dim: 0.45            # darkness outside the selection (0-1)

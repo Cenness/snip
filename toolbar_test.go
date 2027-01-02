@@ -29,6 +29,26 @@ func TestToolbarPlaceKeepsPanelAndControlsOnScreen(t *testing.T) {
 	}
 }
 
+func TestToolbarSliderSupportsFractionalValues(t *testing.T) {
+	font := NewFont("Segoe UI", 12, false, 0)
+	defer font.Close()
+	var tb Toolbar
+	tb.Min, tb.Max, tb.Value = 1, 10, 4
+	tb.Layout(1, font, font)
+	r := tb.items[1].Rect
+	x0, x1, _ := tb.sliderGeom(r)
+
+	if got := tb.SliderValue(r, x0); got != 1 {
+		t.Fatalf("slider minimum = %g, want 1", got)
+	}
+	if got := tb.SliderValue(r, x0+(x1-x0)/2); got != 5.5 {
+		t.Fatalf("slider midpoint = %g, want 5.5", got)
+	}
+	if got := tb.SliderValue(r, x1); got != 10 {
+		t.Fatalf("slider maximum = %g, want 10", got)
+	}
+}
+
 func TestToolbarColorPaletteLayoutAndItems(t *testing.T) {
 	font := NewFont("Segoe UI", 12, false, 0)
 	defer font.Close()

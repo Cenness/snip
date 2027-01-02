@@ -52,7 +52,7 @@ func TestLoadConfigTheme(t *testing.T) {
 func TestLoadConfigOverrides(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.yaml")
-	in := "hotkey: Ctrl+Shift+F3\nlink_template: \"https://x/$2\"\neditor:\n  size: 7\n  color: \"#112233\"\nsftp:\n  host: h\n  user: u\n  remote_dir: /up\n"
+	in := "hotkey: Ctrl+Shift+F3\nlink_template: \"https://x/$2\"\neditor:\n  size: 7.5\n  color: \"#112233\"\nsftp:\n  host: h\n  user: u\n  remote_dir: /up\n"
 	if err := os.WriteFile(path, []byte(in), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestLoadConfigOverrides(t *testing.T) {
 	if cfg.Hotkey != "Ctrl+Shift+F3" || cfg.LinkTemplate != "https://x/$2" {
 		t.Fatalf("overrides not applied: %+v", cfg)
 	}
-	if cfg.Editor.Size != 7 || cfg.Editor.Color != "#112233" || cfg.Editor.Font != "Segoe UI" || cfg.Editor.FontSize != 18 {
+	if cfg.Editor.Size != 7.5 || cfg.Editor.Color != "#112233" || cfg.Editor.Font != "Segoe UI" || cfg.Editor.FontSize != 18 {
 		t.Fatalf("editor merge wrong: %+v", cfg.Editor)
 	}
 	if cfg.SFTP.Port != 22 || cfg.SFTP.RemoteDir != "/up" || len(cfg.SFTP.KeyExchanges) == 0 {

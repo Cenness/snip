@@ -26,7 +26,7 @@ type Annotation struct {
 	X1, Y1  float64 // shape corner, text box bottom-right (wrap width for wrapped text)
 	Points  []Pt    // pen
 	Text    string
-	Width   int // stroke width in px
+	Width   float64 // stroke width in px
 	Color   uint32
 	Fill    bool    // rectangle/ellipse filled (Ctrl)
 	Dim     bool    // dim surrounding (Alt)
@@ -105,7 +105,7 @@ func (a *Annotation) textMask(f *Font) *TextMask {
 
 // Bounds returns the hit-test / outline rectangle.
 func (a *Annotation) Bounds() Rect {
-	infl := a.Width + 6
+	infl := int(math.Ceil(a.Width)) + 6
 	switch a.Kind {
 	case KindPen:
 		if len(a.Points) == 0 {
@@ -163,7 +163,7 @@ func (a *Annotation) Hit(x, y int) bool {
 			return true
 		}
 		r := a.ShapeRect()
-		inner := r.Inflate(-a.Width)
+		inner := r.Inflate(-int(math.Ceil(a.Width)))
 		if inner.Empty() || !inner.Contains(x, y) {
 			return r.Contains(x, y)
 		}
@@ -212,7 +212,7 @@ func (a *Annotation) Draw(c *Canvas, o *DrawOpts) {
 			c.DimInPlace(hole, o.DimFactor)
 		}
 	}
-	w := float64(a.Width)
+	w := a.Width
 	if w < 1 {
 		w = 1
 	}

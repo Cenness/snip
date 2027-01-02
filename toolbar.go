@@ -49,8 +49,8 @@ type Toolbar struct {
 	scale     float64
 	theme     Theme
 	items     []TBItem
-	Min, Max  int
-	Value     int
+	Min, Max  float64
+	Value     float64
 	Color     uint32
 	Active    Tool
 	Hover     int // index of the hovered item or -1
@@ -235,21 +235,21 @@ func (t *Toolbar) sliderGeom(r Rect) (x0, x1, cy int) {
 }
 
 // SliderValue maps an x coordinate to a size value.
-func (t *Toolbar) SliderValue(r Rect, x int) int {
+func (t *Toolbar) SliderValue(r Rect, x int) float64 {
 	x0, x1, _ := t.sliderGeom(r)
 	if x1 <= x0 {
 		return t.Min
 	}
-	v := t.Min + (x-x0)*(t.Max-t.Min)/(x1-x0)
-	return clampInt(v, t.Min, t.Max)
+	v := t.Min + float64(x-x0)*(t.Max-t.Min)/float64(x1-x0)
+	return math.Max(t.Min, math.Min(t.Max, v))
 }
 
-func (t *Toolbar) sliderX(r Rect) int {
+func (t *Toolbar) sliderX(r Rect) float64 {
 	x0, x1, _ := t.sliderGeom(r)
 	if t.Max <= t.Min {
-		return x0
+		return float64(x0)
 	}
-	return x0 + (t.Value-t.Min)*(x1-x0)/(t.Max-t.Min)
+	return float64(x0) + (t.Value-t.Min)*float64(x1-x0)/(t.Max-t.Min)
 }
 
 func (t *Toolbar) labelMask(s string) *TextMask {
@@ -295,14 +295,14 @@ func (t *Toolbar) Draw(c *Canvas) {
 			x0, x1, cy := t.sliderGeom(it.Rect)
 			tx := t.sliderX(it.Rect)
 			c.StrokeLine(float64(x0), float64(cy)+0.5, float64(x1), float64(cy)+0.5, 2*s, t.theme.Color(ColorNeutral20))
-			c.StrokeLine(float64(x0), float64(cy)+0.5, float64(tx), float64(cy)+0.5, 2*s, t.theme.Color(ColorPrimary50))
+			c.StrokeLine(float64(x0), float64(cy)+0.5, tx, float64(cy)+0.5, 2*s, t.theme.Color(ColorPrimary50))
 			thumb := t.theme.Color(ColorSurfaceMain)
 			if hover {
 				thumb = t.theme.Color(ColorNeutral10)
 			}
 			thumbRadius := float64(scalePx(6, s))
-			c.FillEllipse(float64(tx), float64(cy)+0.5, thumbRadius, thumbRadius, thumb)
-			c.StrokeEllipse(float64(tx), float64(cy)+0.5, thumbRadius, thumbRadius, math.Max(s, 1), t.theme.Color(ColorPrimary50))
+			c.FillEllipse(tx, float64(cy)+0.5, thumbRadius, thumbRadius, thumb)
+			c.StrokeEllipse(tx, float64(cy)+0.5, thumbRadius, thumbRadius, math.Max(s, 1), t.theme.Color(ColorPrimary50))
 		case tbTool:
 			active := it.Tool == t.Active
 			bg := uint32(0)
