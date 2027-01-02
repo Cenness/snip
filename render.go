@@ -1,6 +1,9 @@
 package main
 
-import "math"
+import (
+	"math"
+	"sync"
+)
 
 // Img is a straight-alpha 0xAARRGGBB raster image.
 type Img struct {
@@ -141,6 +144,10 @@ func (c *Canvas) FillRect(r Rect, col uint32) {
 }
 
 func (c *Canvas) rectSDF(px, py float64, r Rect, radius float64) float64 {
+	return roundedRectSDF(px, py, r, radius)
+}
+
+func roundedRectSDF(px, py float64, r Rect, radius float64) float64 {
 	cx := float64(r.X0+r.X1) / 2
 	cy := float64(r.Y0+r.Y1) / 2
 	hx := float64(r.W())/2 - radius
@@ -149,6 +156,80 @@ func (c *Canvas) rectSDF(px, py float64, r Rect, radius float64) float64 {
 	qy := math.Abs(py-cy) - hy
 	// signed distance of a rounded box (negative inside)
 	return math.Hypot(math.Max(qx, 0), math.Max(qy, 0)) + math.Min(math.Max(qx, qy), 0) - radius
+}
+
+type shadowMaskKey struct {
+	w, h, radius int
+	count, pad   int
+	layers       [3]ShadowLayer
+}
+
+var (
+	shadowMaskMu    sync.Mutex
+	shadowMaskCache = map[shadowMaskKey]*TextMask{}
+)
+
+// FillRoundRectShadow draws a cached, local soft shadow behind a rounded rectangle.
+func (c *Canvas) FillRoundRectShadow(r Rect, radius float64, layers []ShadowLayer, color uint32) {
+	if r.Empty() || len(layers) == 0 || len(layers) > 3 || color>>24 == 0 {
+		return
+	}
+	var key shadowMaskKey
+	key.w, key.h = r.W(), r.H()
+	key.radius, key.count = int(math.Round(radius)), len(layers)
+	for i, layer := range layers {
+		key.layers[i] = layer
+		key.pad = max(key.pad, int(math.Ceil(float64(layer.Blur)*2))+absInt(layer.OffsetX), int(math.Ceil(float64(layer.Blur)*2))+absInt(layer.OffsetY))
+	}
+	key.pad++
+
+	shadowMaskMu.Lock()
+	mask := shadowMaskCache[key]
+	if mask == nil {
+		mask = makeRoundRectShadowMask(key)
+		if len(shadowMaskCache) >= 64 {
+			clear(shadowMaskCache)
+		}
+		shadowMaskCache[key] = mask
+	}
+	shadowMaskMu.Unlock()
+	c.DrawMask(mask, r.X0-key.pad, r.Y0-key.pad, color)
+}
+
+func makeRoundRectShadowMask(key shadowMaskKey) *TextMask {
+	w, h := key.w+2*key.pad, key.h+2*key.pad
+	mask := &TextMask{W: w, H: h, Cov: make([]uint8, w*h)}
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			remaining := 1.0
+			for i := 0; i < key.count; i++ {
+				layer := key.layers[i]
+				if layer.Blur <= 0 || layer.Alpha == 0 {
+					continue
+				}
+				r := Rect{
+					key.pad + layer.OffsetX, key.pad + layer.OffsetY,
+					key.pad + layer.OffsetX + key.w, key.pad + layer.OffsetY + key.h,
+				}
+				d := roundedRectSDF(float64(x)+0.5, float64(y)+0.5, r, float64(key.radius))
+				if d < 0 || d >= float64(layer.Blur)*2 {
+					continue
+				}
+				t := 1 - d/(float64(layer.Blur)*2)
+				falloff := t * t * (3 - 2*t)
+				remaining *= 1 - float64(layer.Alpha)/255*falloff
+			}
+			mask.Cov[y*w+x] = uint8(math.Round((1 - remaining) * 255))
+		}
+	}
+	return mask
+}
+
+func absInt(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
 
 // FillRoundRect fills a rectangle with rounded corners using anti-aliasing.

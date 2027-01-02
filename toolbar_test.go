@@ -38,6 +38,7 @@ func TestToolbarColorPaletteLayoutAndItems(t *testing.T) {
 	if !tb.paletteOpen || tb.paletteRect.Empty() {
 		t.Fatal("color button should open a non-empty palette")
 	}
+
 	if got := tb.colorPaletteItemAt(tb.paletteRect.X0, tb.paletteRect.Y0); got != -1 {
 		t.Fatalf("palette padding should not select a color: %d", got)
 	}
@@ -71,5 +72,33 @@ func TestToolbarColorPaletteLayoutAndItems(t *testing.T) {
 	tb.toggleColorPalette(screen)
 	if tb.paletteOpen || !tb.paletteRect.Empty() {
 		t.Fatal("toggling the palette closed should clear its hit area")
+	}
+}
+
+func TestToolbarUsesUUISizesAtMixedDPI(t *testing.T) {
+	font := NewFont("Segoe UI", 14, false, 0)
+	defer font.Close()
+	for _, scale := range []float64{1, 1.5} {
+		var tb Toolbar
+		tb.theme = LightTheme()
+		tb.Min, tb.Max, tb.Value = 1, 10, 4
+		tb.Layout(scale, font, font)
+		if got, want := tb.Rect.H(), scalePx(48, scale); got != want {
+			t.Errorf("toolbar height at %g DPI = %d, want %d", scale, got, want)
+		}
+		tool := tb.items[2].Rect
+		if got, want := tool.W(), scalePx(36, scale); got != want {
+			t.Errorf("IconButton width at %g DPI = %d, want %d", scale, got, want)
+		}
+		tb.Place(Rect{}, false, Rect{0, 0, 1600, 1000}, Rect{0, 0, 1600, 1000})
+		tb.toggleColorPalette(Rect{0, 0, 1600, 1000})
+		cell := tb.colorPaletteCell(0)
+		if got, want := cell.W(), scalePx(24, scale); got != want {
+			t.Errorf("palette swatch width at %g DPI = %d, want %d", scale, got, want)
+		}
+		next := tb.colorPaletteCell(1)
+		if got, want := next.X0-cell.X1, scalePx(6, scale); got != want {
+			t.Errorf("palette gap at %g DPI = %d, want %d", scale, got, want)
+		}
 	}
 }

@@ -47,6 +47,7 @@ type TBItem struct {
 type Toolbar struct {
 	Rect, Tab Rect
 	scale     float64
+	theme     Theme
 	items     []TBItem
 	Min, Max  int
 	Value     int
@@ -70,47 +71,51 @@ type Toolbar struct {
 func (t *Toolbar) Layout(scale float64, uiFont, iconFont *Font) {
 	t.scale = scale
 	t.uiFont, t.iconFont = uiFont, iconFont
+	if t.theme.Name == "" {
+		t.theme = LightTheme()
+	}
 	t.iconMasks = nil
 	t.Hover, t.Pressed, t.paletteHover = -1, -1, -1
 	t.paletteOpen = false
 	t.paletteRect = Rect{}
 	s := scale
-	pad := int(7 * s)
-	h := int(40 * s)
+	pad := scalePx(6, s)
+	h := scalePx(48, s)
 	x := pad
 
-	cs := int(18 * s)
+	cs := scalePx(24, s)
 	t.items = append(t.items[:0], TBItem{Kind: tbColor, Rect: Rect{x, (h - cs) / 2, x + cs, (h-cs)/2 + cs}})
-	x += cs + int(10*s)
+	x += cs + scalePx(12, s)
 
-	sw := int(88 * s)
+	sw := scalePx(88, s)
 	t.items = append(t.items, TBItem{Kind: tbSlider, Rect: Rect{x, 0, x + sw, h}})
-	x += sw + int(12*s)
-	t.dividers = append(t.dividers[:0], x-int(6*s))
+	x += sw + scalePx(12, s)
+	t.dividers = append(t.dividers[:0], x-scalePx(6, s))
 
-	bs := int(30 * s)
+	bs := scalePx(36, s)
 	for _, tool := range toolOrder {
 		t.items = append(t.items, TBItem{Kind: tbTool, Tool: tool, Rect: Rect{x, (h - bs) / 2, x + bs, (h-bs)/2 + bs}})
-		x += bs + int(3*s)
+		x += bs + scalePx(6, s)
 	}
-	x += int(10 * s)
-	t.dividers = append(t.dividers, x-int(5*s))
+	x += scalePx(12, s)
+	t.dividers = append(t.dividers, x-scalePx(6, s))
 
 	for _, b := range []struct {
 		k     tbKind
 		label string
 	}{{tbSave, "Save"}, {tbUpload, "Upload"}} {
 		tw, _ := uiFont.Measure(b.label, 0)
-		bw := tw + int(20*s)
-		t.items = append(t.items, TBItem{Kind: b.k, Label: b.label, Rect: Rect{x, int(5 * s), x + bw, h - int(5*s)}})
-		x += bw + int(6*s)
+		bw := tw + scalePx(24, s)
+		bh := scalePx(30, s)
+		t.items = append(t.items, TBItem{Kind: b.k, Label: b.label, Rect: Rect{x, (h - bh) / 2, x + bw, (h-bh)/2 + bh}})
+		x += bw + scalePx(6, s)
 	}
 
-	ms := int(28 * s)
-	t.items = append(t.items, TBItem{Kind: tbMenu, Rect: Rect{x, 0, x + ms, h}})
+	ms := scalePx(36, s)
+	t.items = append(t.items, TBItem{Kind: tbMenu, Rect: Rect{x, (h - ms) / 2, x + ms, (h-ms)/2 + ms}})
 	x += ms + pad
 
-	tabW, tabH := int(18*s), int(34*s)
+	tabW, tabH := scalePx(30, s), scalePx(36, s)
 	t.Rect = Rect{0, 0, x, h}
 	overlap := int(2 * s)
 	t.Tab = Rect{x - overlap, (h - tabH) / 2, x + tabW - overlap, (h-tabH)/2 + tabH}
@@ -145,7 +150,7 @@ func (t *Toolbar) Place(sel Rect, hasSel bool, primary, screen Rect) {
 	}
 	h := t.Rect.H()
 	fullW := t.fullWidth()
-	gap := int(6 * t.scale)
+	gap := scalePx(6, t.scale)
 	var x, y int
 	if hasSel {
 		x = (sel.X0+sel.X1)/2 - fullW/2
@@ -158,7 +163,7 @@ func (t *Toolbar) Place(sel Rect, hasSel bool, primary, screen Rect) {
 		}
 	} else {
 		x = (primary.X0+primary.X1)/2 - fullW/2
-		y = primary.Y1 - h - int(36*t.scale)
+		y = primary.Y1 - h - scalePx(36, t.scale)
 	}
 	x = clampInt(x, screen.X0, max(screen.X1-fullW, screen.X0))
 	y = clampInt(y, screen.Y0, max(screen.Y1-h, screen.Y0))
@@ -186,8 +191,8 @@ func (t *Toolbar) layoutColorPalette() {
 	if !t.paletteOpen {
 		return
 	}
-	cellW, cellH := max(1, int(41*t.scale)), max(1, int(25*t.scale))
-	gap, pad := max(1, int(5*t.scale)), max(2, int(6*t.scale))
+	cellW, cellH := max(1, scalePx(24, t.scale)), max(1, scalePx(24, t.scale))
+	gap, pad := max(1, scalePx(6, t.scale)), max(2, scalePx(6, t.scale))
 	w := 2*pad + 5*cellW + 4*gap
 	h := 2*pad + 2*cellH + gap
 	colorRect := t.items[0].Rect
@@ -204,8 +209,8 @@ func (t *Toolbar) colorPaletteCell(index int) Rect {
 	if index < 0 || index >= 10 || t.paletteRect.Empty() {
 		return Rect{}
 	}
-	cellW, cellH := max(1, int(41*t.scale)), max(1, int(25*t.scale))
-	gap, pad := max(1, int(5*t.scale)), max(2, int(6*t.scale))
+	cellW, cellH := max(1, scalePx(24, t.scale)), max(1, scalePx(24, t.scale))
+	gap, pad := max(1, scalePx(6, t.scale)), max(2, scalePx(6, t.scale))
 	return Rect{
 		t.paletteRect.X0 + pad + index%5*(cellW+gap),
 		t.paletteRect.Y0 + pad + index/5*(cellH+gap),
@@ -239,7 +244,7 @@ func (t *Toolbar) ItemAt(x, y int) int {
 }
 
 func (t *Toolbar) sliderGeom(r Rect) (x0, x1, cy int) {
-	pad := int(5*t.scale) + 4
+	pad := scalePx(9, t.scale)
 	return r.X0 + pad, r.X1 - pad, r.Y0 + r.H()/2
 }
 
@@ -276,84 +281,99 @@ func (t *Toolbar) labelMask(s string) *TextMask {
 // Draw renders the toolbar.
 func (t *Toolbar) Draw(c *Canvas) {
 	s := t.scale
-	surface := uint32(0xF21B1E26)
-	border := uint32(0xFF424956)
-	c.FillRoundRect(t.Rect.Inflate(1).Translate(0, int(3*s)), 9*s, 0x38000000)
-	c.FillRoundRect(t.Tab.Inflate(1).Translate(0, int(3*s)), 7*s, 0x38000000)
-	c.FillRoundRect(t.Rect, 9*s, surface)
-	c.StrokeRectIn(t.Rect, 9*s, 1, border)
-	c.FillRoundRect(t.Tab, 7*s, surface)
-	c.StrokeRectIn(t.Tab, 7*s, 1, border)
+	if t.theme.Name == "" {
+		t.theme = LightTheme()
+	}
+	shadow := scaledShadowLayers(t.theme.ShadowLevel2[:], s)
+	radius := float64(scalePx(t.theme.ContainerRadius, s))
+	c.FillRoundRectShadow(t.Rect, radius, shadow, t.theme.Color(ColorShadow))
+	c.FillRoundRectShadow(t.Tab, radius, shadow, t.theme.Color(ColorShadow))
+	c.FillRoundRect(t.Rect, radius, t.theme.Color(ColorSurfaceMain))
+	c.StrokeRectIn(t.Rect, radius, math.Max(s, 1), t.theme.Color(ColorControlBorder))
+	c.FillRoundRect(t.Tab, radius, t.theme.Color(ColorSurfaceMain))
+	c.StrokeRectIn(t.Tab, radius, math.Max(s, 1), t.theme.Color(ColorControlBorder))
 
 	for _, x := range t.dividers {
-		c.StrokeLine(float64(x)+0.5, float64(t.Rect.Y0)+10*s, float64(x)+0.5, float64(t.Rect.Y1)-10*s, 1, 0xFF3A404B)
+		inset := float64(scalePx(12, s))
+		c.StrokeLine(float64(x)+0.5, float64(t.Rect.Y0)+inset, float64(x)+0.5, float64(t.Rect.Y1)-inset, math.Max(s, 1), t.theme.Color(ColorDividerLight))
 	}
 
 	cx, cy := t.Tab.Center()
 	for row := -1; row <= 1; row++ {
 		for col := 0; col < 2; col++ {
-			c.FillEllipse(float64(cx)+float64(col-1)*4*s+2*s, float64(cy)+float64(row)*4*s, 1.1*s, 1.1*s, 0xFF8F98A8)
+			c.FillEllipse(float64(cx)+float64(col-1)*4*s+2*s, float64(cy)+float64(row)*4*s, 1.1*s, 1.1*s, t.theme.Color(ColorIcon))
 		}
 	}
 
 	for i := range t.items {
 		it := &t.items[i]
-		hover := i == t.Hover || i == t.Pressed
+		pressed := i == t.Pressed
+		hover := i == t.Hover || pressed
 		switch it.Kind {
 		case tbColor:
 			cx, cy := it.Rect.Center()
-			r := float64(min(it.Rect.W(), it.Rect.H()))/2 - 2*s
+			r := float64(scalePx(9, s))
 			c.FillEllipse(float64(cx), float64(cy), r, r, t.Color)
-			c.StrokeEllipse(float64(cx), float64(cy), r, r, 1.2*s, 0xFFBCC4D0)
+			c.StrokeEllipse(float64(cx), float64(cy), r, r, math.Max(s, 1), t.theme.Color(ColorControlBorder))
 		case tbSlider:
 			x0, x1, cy := t.sliderGeom(it.Rect)
 			tx := t.sliderX(it.Rect)
-			c.StrokeLine(float64(x0), float64(cy)+0.5, float64(x1), float64(cy)+0.5, 2*s, 0xFF454C58)
-			c.StrokeLine(float64(x0), float64(cy)+0.5, float64(tx), float64(cy)+0.5, 2*s, 0xFF5AA2F2)
-			thumb := uint32(0xFFE6EAF0)
+			c.StrokeLine(float64(x0), float64(cy)+0.5, float64(x1), float64(cy)+0.5, 2*s, t.theme.Color(ColorNeutral20))
+			c.StrokeLine(float64(x0), float64(cy)+0.5, float64(tx), float64(cy)+0.5, 2*s, t.theme.Color(ColorPrimary50))
+			thumb := t.theme.Color(ColorSurfaceMain)
 			if hover {
-				thumb = 0xFFFFFFFF
+				thumb = t.theme.Color(ColorNeutral10)
 			}
-			c.FillEllipse(float64(tx), float64(cy)+0.5, 5*s, 5*s, thumb)
-			c.StrokeEllipse(float64(tx), float64(cy)+0.5, 5*s, 5*s, 1*s, 0xFF448FE0)
+			thumbRadius := float64(scalePx(6, s))
+			c.FillEllipse(float64(tx), float64(cy)+0.5, thumbRadius, thumbRadius, thumb)
+			c.StrokeEllipse(float64(tx), float64(cy)+0.5, thumbRadius, thumbRadius, math.Max(s, 1), t.theme.Color(ColorPrimary50))
 		case tbTool:
 			active := it.Tool == t.Active
 			bg := uint32(0)
 			if active {
-				bg = 0xFF244D78
+				bg = t.theme.Color(ColorPrimary10)
+			} else if pressed {
+				bg = t.theme.Color(ColorNeutral20)
 			} else if hover {
-				bg = 0xFF303641
+				bg = t.theme.Color(ColorNeutral10)
 			}
 			if bg != 0 {
-				c.FillRoundRect(it.Rect, 6*s, bg)
+				c.FillRoundRect(it.Rect, float64(scalePx(t.theme.ControlRadius, s)), bg)
 				if active {
-					c.StrokeRectIn(it.Rect, 6*s, 1, 0xFF438EE0)
+					c.StrokeRectIn(it.Rect, float64(scalePx(t.theme.ControlRadius, s)), math.Max(s, 1), t.theme.Color(ColorPrimary50))
 				}
 			}
-			col := uint32(0xFFB8C0CE)
+			col := t.theme.Color(ColorIcon)
 			if active {
-				col = 0xFFFFFFFF
+				col = t.theme.Color(ColorIconActive)
 			}
-			inset := float64(6 * s)
+			inset := float64(scalePx(6, s))
 			drawToolIcon(c, it.Tool, float64(it.Rect.X0)+inset, float64(it.Rect.Y0)+inset, float64(it.Rect.W())-2*inset, col, t)
 		case tbSave, tbUpload:
-			bg := uint32(0xFF303641)
+			bg := t.theme.Color(ColorSurfaceMain)
+			border := t.theme.Color(ColorControlBorder)
+			label := t.theme.Color(ColorTextPrimary)
 			if it.Kind == tbUpload {
-				bg = 0xFF1769B0
+				bg = t.theme.Color(ColorPrimary50)
+				border = bg
+				label = t.theme.Color(ColorTextOnPrimary)
 				if hover {
-					bg = 0xFF287FC8
+					bg = t.theme.Color(ColorPrimary60)
+					border = bg
 				}
 			} else if hover {
-				bg = 0xFF414957
+				bg = t.theme.Color(ColorNeutral10)
 			}
-			c.FillRoundRect(it.Rect, 6*s, bg)
-			drawLabel(c, t.labelMask(it.Label), it.Rect, 0xFFFFFFFF)
+			radius := float64(scalePx(t.theme.ControlRadius, s))
+			c.FillRoundRect(it.Rect, radius, bg)
+			c.StrokeRectIn(it.Rect, radius, math.Max(s, 1), border)
+			drawLabel(c, t.labelMask(it.Label), it.Rect, label)
 		case tbMenu:
 			cx, cy := it.Rect.Center()
-			th := uint32(0xFFB8C0CE)
+			th := t.theme.Color(ColorIcon)
 			if hover {
-				c.FillRoundRect(it.Rect, 6*s, 0xFF303641)
-				th = 0xFFFFFFFF
+				c.FillRoundRect(it.Rect, float64(scalePx(t.theme.ControlRadius, s)), t.theme.Color(ColorNeutral10))
+				th = t.theme.Color(ColorIconActive)
 			}
 			for k := -1; k <= 1; k++ {
 				yy := float64(cy+k*int(5*s)) + 0.5
@@ -369,36 +389,44 @@ func (t *Toolbar) Draw(c *Canvas) {
 func (t *Toolbar) drawColorPalette(c *Canvas) {
 	r := t.paletteRect
 	s := t.scale
-	p := max(1, int(3*s))
-	c.FillRoundRect(r.Inflate(2).Translate(0, int(2*s)), 6*s, 0x50000000)
-	c.FillRoundRect(r, 5*s, 0xFF22262E)
-	c.StrokeRectIn(r, 5*s, 1, 0xFF090B0F)
+	shadow := scaledShadowLayers(t.theme.ShadowLevel2[:], s)
+	radius := float64(scalePx(t.theme.ControlRadius, s))
+	c.FillRoundRectShadow(r, radius, shadow, t.theme.Color(ColorShadow))
+	c.FillRoundRect(r, radius, t.theme.Color(ColorSurfaceMain))
+	c.StrokeRectIn(r, radius, math.Max(s, 1), t.theme.Color(ColorControlBorder))
 	for i := 0; i < 10; i++ {
 		cell := t.colorPaletteCell(i)
-		tile := Rect{cell.X0 + p, cell.Y0 + p, cell.X1 - p, cell.Y1 - p}
-		bg := uint32(0xFF080A0D)
-		border := uint32(0xFF4B515B)
 		if i == t.paletteHover {
-			bg = 0xFF353B46
-			border = 0xFF8CA6C8
+			c.FillRoundRect(cell.Inflate(scalePx(2, s)), float64(scalePx(t.theme.ControlRadius, s)), t.theme.Color(ColorNeutral10))
 		}
-		c.FillRoundRect(tile, 3*s, bg)
-		c.StrokeRectIn(tile, 3*s, 1, border)
-		insetX, insetY := max(2, int(7*s)), max(2, int(4*s))
-		swatch := Rect{tile.X0 + insetX, tile.Y0 + insetY, tile.X1 - insetX, tile.Y1 - insetY}
 		if i < len(colorPalette) {
-			c.FillRoundRect(swatch, 2*s, colorPalette[i])
+			c.FillRoundRect(cell, float64(scalePx(t.theme.ControlRadius, s)), colorPalette[i])
 			if colorPalette[i] == t.Color {
-				c.StrokeRectIn(swatch, 2*s, 1, 0xFFFFFFFF)
+				c.StrokeRectIn(cell, float64(scalePx(t.theme.ControlRadius, s)), math.Max(s, 1), t.theme.Color(ColorPrimary50))
 			}
+			c.StrokeRectIn(cell, float64(scalePx(t.theme.ControlRadius, s)), math.Max(s, 1), t.theme.Color(ColorControlBorder))
 		} else {
-			x, y := swatch.Center()
-			drawPaletteColorWheel(c, float64(x), float64(y), float64(min(swatch.W(), swatch.H()))/2-0.5*s, s)
+			x, y := cell.Center()
+			drawPaletteColorWheel(c, float64(x), float64(y), float64(min(cell.W(), cell.H()))/2-0.5*s, s, t.theme)
+			c.StrokeRectIn(cell, float64(scalePx(t.theme.ControlRadius, s)), math.Max(s, 1), t.theme.Color(ColorControlBorder))
 		}
 	}
 }
 
-func drawPaletteColorWheel(c *Canvas, cx, cy, radius, scale float64) {
+func scaledShadowLayers(layers []ShadowLayer, scale float64) []ShadowLayer {
+	out := make([]ShadowLayer, len(layers))
+	for i, layer := range layers {
+		out[i] = ShadowLayer{
+			OffsetX: scalePx(layer.OffsetX, scale),
+			OffsetY: scalePx(layer.OffsetY, scale),
+			Blur:    max(1, scalePx(layer.Blur, scale)),
+			Alpha:   layer.Alpha,
+		}
+	}
+	return out
+}
+
+func drawPaletteColorWheel(c *Canvas, cx, cy, radius, scale float64, theme Theme) {
 	colors := [...]uint32{
 		0xFFFF3030, 0xFFFF8A20, 0xFFFFE52E, 0xFF6CE23A,
 		0xFF24D9A0, 0xFF26C9EA, 0xFF3478F6, 0xFF6548E8,
@@ -413,7 +441,7 @@ func drawPaletteColorWheel(c *Canvas, cx, cy, radius, scale float64) {
 		}
 		c.FillPolygon(pts, col)
 	}
-	c.StrokeEllipse(cx, cy, radius, radius, math.Max(0.8*scale, 1), 0xFFD8DCE3)
+	c.StrokeEllipse(cx, cy, radius, radius, math.Max(0.8*scale, 1), theme.Color(ColorControlBorder))
 }
 
 func drawLabel(c *Canvas, m *TextMask, r Rect, col uint32) {
