@@ -391,6 +391,9 @@ func TestDimAreaKeepsItsRectangleClear(t *testing.T) {
 	if got := img.Pix[1*img.W+1]; got == bright {
 		t.Fatal("pixels outside the dim area should be darkened")
 	}
+	if got := img.Pix[10*img.W+5]; got != bright {
+		t.Fatalf("dim-area boundary should remain clear without a colored border: %08x", got)
+	}
 	if got := img.Pix[10*img.W+10]; got != bright {
 		t.Fatalf("pixels inside the dim area should stay bright: %08x", got)
 	}

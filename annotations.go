@@ -220,8 +220,6 @@ func (a *Annotation) Draw(c *Canvas, o *DrawOpts) {
 		w = 1
 	}
 	switch a.Kind {
-	case KindDimArea:
-		c.StrokeRectIn(a.ShapeRect(), 0, w, a.Color)
 	case KindArrow:
 		c.Arrow(a.X0, a.Y0, a.X1, a.Y1, w, a.Color)
 	case KindLine:
