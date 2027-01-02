@@ -46,15 +46,6 @@ func DrawSelectionThemed(c *Canvas, sel Rect, theme Theme, scale float64) {
 		return
 	}
 	c.StrokeRectIn(sel, 0, math.Max(scale, 1), theme.Color(ColorPrimary50))
-	handles := handleRects(sel, max(1, scalePx(8, scale)))
-	shadow := scaledShadowLayers(theme.ShadowLevel1[:], scale)
-	for _, handle := range handles {
-		c.FillRoundRectShadow(handle, 0, shadow, theme.Color(ColorShadow))
-	}
-	for _, handle := range handles {
-		c.FillRect(handle, theme.Color(ColorSurfaceMain))
-		c.StrokeRectIn(handle, 0, math.Max(scale, 1), theme.Color(ColorIcon))
-	}
 }
 
 // DrawSizeLabelThemed draws a UUI-style size tooltip below the bottom-right corner of r.
