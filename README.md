@@ -42,6 +42,8 @@ than being loaded entirely into memory.
 Available tools: select, arrow, line, rectangle, ellipse, pen, text, text with
 arrow, pixelate, and crop. Right-click for undo/redo and other actions.
 
+See [hotkeys.md](hotkeys.md) for editor shortcuts and modifier gestures.
+
 ## Configuration
 
 Edit the generated `config.yaml` beside `snip.exe`; changes take effect after
