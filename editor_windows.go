@@ -822,6 +822,8 @@ func toolKind(t Tool) AnnKind {
 		return KindRect
 	case ToolEllipse:
 		return KindEllipse
+	case ToolDimArea:
+		return KindDimArea
 	}
 	return KindPen
 }
@@ -845,7 +847,6 @@ func (e *editor) buildShape(m keyMods) *Annotation {
 		}
 		a.X1, a.Y1 = x1, y1
 	case ToolPen:
-		a.Dim = m.alt
 		a.Points = e.penPts
 		if m.shift && len(e.penPts) > 0 {
 			a.Points = []Pt{e.penPts[0], {x1, y1}}
@@ -853,7 +854,14 @@ func (e *editor) buildShape(m keyMods) *Annotation {
 	case ToolPixelate:
 		a.Kind = KindPixelate
 		a.PixSize = e.pixSize()
-		a.Dim = m.alt
+		if m.shift {
+			dx, dy := x1-x0, y1-y0
+			mx := math.Max(math.Abs(dx), math.Abs(dy))
+			x1, y1 = x0+float64(sign(dx))*mx, y0+float64(sign(dy))*mx
+		}
+		a.X1, a.Y1 = x1, y1
+	case ToolDimArea:
+		a.Dim = true
 		if m.shift {
 			dx, dy := x1-x0, y1-y0
 			mx := math.Max(math.Abs(dx), math.Abs(dy))

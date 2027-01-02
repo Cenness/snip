@@ -16,9 +16,10 @@ const (
 	ToolCallout
 	ToolPixelate
 	ToolCrop
+	ToolDimArea
 )
 
-var toolOrder = []Tool{ToolSelect, ToolArrow, ToolLine, ToolRect, ToolEllipse, ToolPen, ToolText, ToolCallout, ToolPixelate, ToolCrop}
+var toolOrder = []Tool{ToolSelect, ToolArrow, ToolLine, ToolRect, ToolEllipse, ToolDimArea, ToolPen, ToolText, ToolCallout, ToolPixelate, ToolCrop}
 
 var colorPalette = [...]uint32{
 	0xFFF10B19, 0xFF2368B8, 0xFFFF6500, 0xFF111111, 0xFFF5F5F5,
@@ -461,6 +462,16 @@ func drawToolIcon(c *Canvas, tool Tool, x, y, size float64, col uint32, t *Toolb
 		c.StrokeRectIn(Rect{int(x + 2.5*k), int(y + 3.5*k), int(x + 13.5*k + 0.5), int(y + 12.5*k + 0.5)}, 0, lw, col)
 	case ToolEllipse:
 		c.StrokeEllipse(x+8*k, y+8*k, 5.5*k, 4.5*k, lw, col)
+	case ToolDimArea:
+		outer := Rect{int(x + 2*k), int(y + 2*k), int(x + 14*k + 0.5), int(y + 14*k + 0.5)}
+		inner := Rect{int(x + 5*k), int(y + 5*k), int(x + 11*k + 0.5), int(y + 11*k + 0.5)}
+		shade := withAlpha(col, 40)
+		c.FillRect(Rect{outer.X0, outer.Y0, inner.X0, outer.Y1}, shade)
+		c.FillRect(Rect{inner.X1, outer.Y0, outer.X1, outer.Y1}, shade)
+		c.FillRect(Rect{inner.X0, outer.Y0, inner.X1, inner.Y0}, shade)
+		c.FillRect(Rect{inner.X0, inner.Y1, inner.X1, outer.Y1}, shade)
+		c.StrokeRectIn(outer, 0, lw, col)
+		c.StrokeRectIn(inner, 0, lw, col)
 	case ToolPen:
 		raw := []Pt{{3, 13}, {10.5, 5.5}, {13, 8}, {5.5, 15.5}, {2.5, 16}, {2, 15.5}}
 		pts := make([]Pt, len(raw))

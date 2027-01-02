@@ -71,7 +71,7 @@ func sampleAnnnotations() []*Annotation {
 		{Kind: KindText, X0: 470, Y0: 240, X1: 600, Y1: 260, Text: "Hello text", Width: 2, Color: 0xFF000000},
 		{Kind: KindCallout, TX: 660, TY: 300, AX: 720, AY: 360, QX: 1, QY: 1, X0: 720, Y0: 360, X1: 900, Y1: 400, Text: "see this", Width: 2, Color: 0xFFFF4000, Pad: 4},
 		{Kind: KindPixelate, X0: 700, Y0: 420, X1: 900, Y1: 500, PixSize: 6, Color: 0},
-		{Kind: KindRect, X0: 150, Y0: 420, X1: 640, Y1: 520, Width: 3, Color: 0xFFE81123, Dim: true},
+		{Kind: KindDimArea, X0: 150, Y0: 420, X1: 640, Y1: 520, Width: 3, Color: 0xFFE81123, Dim: true},
 	}
 }
 
@@ -170,7 +170,7 @@ func TestRenderUUIReviewImages(t *testing.T) {
 		tb.Hover = 3
 		drawToolbar("toolbar-hover")
 		tb.Hover = -1
-		tb.Active = ToolRect
+		tb.Active = ToolDimArea
 		drawToolbar("toolbar-active")
 		tb.Active = ToolSelect
 		tb.toggleColorPalette(screen)
@@ -202,7 +202,7 @@ func TestRenderUUIReviewImages(t *testing.T) {
 		ComposeFrameThemed(NewCanvas(overlay), base.Pix, dim, w, sel, true, nil, nil, &opts, &overlayCache, -1, true, ui, nil, theme, scale)
 		writePNG(t, overlay, "docs/images/uui/overlay-selection-"+dpi+".png")
 
-		tb.Active, tb.Hover = ToolArrow, 2
+		tb.Active, tb.Hover = ToolDimArea, 2
 		tb.Place(sel, true, screen, screen)
 		editor := NewImg(w, h)
 		var editorCache DimCache
@@ -376,6 +376,26 @@ func TestHitAndMove(t *testing.T) {
 	}
 	if !(&Annotation{Kind: KindArrow, X0: 1, Y0: 1, X1: 2, Y1: 1}).Degenerate() {
 		t.Fatal("tiny arrow should be degenerate")
+	}
+}
+
+func TestDimAreaKeepsItsRectangleClear(t *testing.T) {
+	const bright = uint32(0xFFF0F0F0)
+	img := NewImg(20, 20)
+	for i := range img.Pix {
+		img.Pix[i] = bright
+	}
+	a := &Annotation{Kind: KindDimArea, X0: 5, Y0: 5, X1: 15, Y1: 15, Width: 1, Color: 0xFFFF0000, Dim: true}
+	a.Draw(NewCanvas(img), &DrawOpts{DimFactor: 128})
+
+	if got := img.Pix[1*img.W+1]; got == bright {
+		t.Fatal("pixels outside the dim area should be darkened")
+	}
+	if got := img.Pix[10*img.W+10]; got != bright {
+		t.Fatalf("pixels inside the dim area should stay bright: %08x", got)
+	}
+	if got, want := a.Bounds(), (Rect{5, 5, 15, 15}); got != want {
+		t.Fatalf("dim-area bounds = %+v, want %+v", got, want)
 	}
 }
 

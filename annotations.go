@@ -17,6 +17,7 @@ const (
 	KindText
 	KindCallout
 	KindPixelate
+	KindDimArea
 )
 
 // Annotation is one drawing object in image coordinates (physical pixels).
@@ -29,7 +30,7 @@ type Annotation struct {
 	Width   float64 // stroke width in px
 	Color   uint32
 	Fill    bool    // rectangle/ellipse filled (Ctrl)
-	Dim     bool    // dim surrounding (Alt)
+	Dim     bool    // dim surrounding
 	Wrap    bool    // text wraps to the box width
 	PixSize int     // pixelate block size
 	Pad     float64 // callout box padding in px
@@ -107,6 +108,8 @@ func (a *Annotation) textMask(f *Font) *TextMask {
 func (a *Annotation) Bounds() Rect {
 	infl := int(math.Ceil(a.Width)) + 6
 	switch a.Kind {
+	case KindDimArea:
+		return a.ShapeRect()
 	case KindPen:
 		if len(a.Points) == 0 {
 			return Rect{}
@@ -158,7 +161,7 @@ func (a *Annotation) Hit(x, y int) bool {
 			}
 		}
 		return false
-	case KindRect, KindEllipse:
+	case KindRect, KindEllipse, KindDimArea:
 		if a.Fill || a.Dim {
 			return true
 		}
@@ -193,7 +196,7 @@ func (a *Annotation) Degenerate() bool {
 	switch a.Kind {
 	case KindArrow, KindLine:
 		return math.Hypot(a.X1-a.X0, a.Y1-a.Y0) < 3
-	case KindRect, KindEllipse, KindPixelate:
+	case KindRect, KindEllipse, KindPixelate, KindDimArea:
 		r := a.ShapeRect()
 		return r.W() < 2 || r.H() < 2
 	case KindPen:
@@ -217,6 +220,8 @@ func (a *Annotation) Draw(c *Canvas, o *DrawOpts) {
 		w = 1
 	}
 	switch a.Kind {
+	case KindDimArea:
+		c.StrokeRectIn(a.ShapeRect(), 0, w, a.Color)
 	case KindArrow:
 		c.Arrow(a.X0, a.Y0, a.X1, a.Y1, w, a.Color)
 	case KindLine:

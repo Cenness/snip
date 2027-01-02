@@ -32,11 +32,11 @@ also shows the available shortcuts for its actions.
 Hold these keys while drawing:
 
 - `Shift` snaps arrows and lines to straight angles, constrains rectangles,
-  ellipses, and pixelate regions to squares, or makes a pen stroke a straight
-  segment from its start to its endpoint.
+  ellipses, pixelate regions, and dim areas to squares, or makes a pen stroke a
+  straight segment from its start to its endpoint.
 - `Ctrl` fills rectangles and ellipses.
-- `Alt` dims the surroundings for rectangles, ellipses, pen strokes, and
-  pixelate regions.
+- `Alt` dims the surroundings for rectangles and ellipses. Use the `Dim Area`
+  tool to keep a rectangular region clear and dim the surroundings.
 
 ## Text Editing
 

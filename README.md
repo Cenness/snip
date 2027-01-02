@@ -39,8 +39,8 @@ Then right-click any file and choose **Upload to _host_** to upload it unchanged
 with its original file name and copy a link. File data streams to SFTP rather
 than being loaded entirely into memory.
 
-Available tools: select, arrow, line, rectangle, ellipse, pen, text, text with
-arrow, pixelate, and crop. Right-click for undo/redo and other actions.
+Available tools: select, arrow, line, rectangle, ellipse, dim area, pen, text,
+text with arrow, pixelate, and crop. Right-click for undo/redo and other actions.
 
 See [hotkeys.md](hotkeys.md) for editor shortcuts and modifier gestures.
 

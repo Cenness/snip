@@ -41,3 +41,35 @@ func TestDeleteCancelsAnnotationDrag(t *testing.T) {
 		t.Fatalf("deleting a dragged annotation left stale state: anns=%d mode=%d dragAnn=%d", len(e.anns), e.dragMode, e.dragAnn)
 	}
 }
+
+func TestDimModifiersAndDedicatedTool(t *testing.T) {
+	e := editor{
+		cfg:     &Config{Editor: EditorCfg{PixelateSize: 4}},
+		size:    2,
+		scale:   1,
+		startX:  10,
+		startY:  10,
+		curX:    30,
+		curY:    20,
+		penPts:  []Pt{{10, 10}, {20, 15}},
+		color:   0xFFFF0000,
+	}
+
+	e.tool = ToolPen
+	if annotation := e.buildShape(keyMods{alt: true}); annotation.Dim {
+		t.Fatal("Alt should not dim pen strokes")
+	}
+	e.tool = ToolPixelate
+	if annotation := e.buildShape(keyMods{alt: true}); annotation.Dim {
+		t.Fatal("Alt should not dim pixelate regions")
+	}
+	e.tool = ToolRect
+	if annotation := e.buildShape(keyMods{alt: true}); !annotation.Dim {
+		t.Fatal("Alt should continue dimming rectangles")
+	}
+	e.tool = ToolDimArea
+	annotation := e.buildShape(keyMods{})
+	if annotation.Kind != KindDimArea || !annotation.Dim || annotation.ShapeRect() != (Rect{10, 10, 30, 20}) {
+		t.Fatalf("dim-area tool produced %+v", annotation)
+	}
+}
