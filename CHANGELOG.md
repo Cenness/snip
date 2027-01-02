@@ -2,6 +2,11 @@
 
 ## Unreleased
 
-- Restyled the native editor chrome with EPAM UUI Loveship light/dark tokens,
-  including the toolbar, color palette, context menu, selection handles, and
-  size tooltip. Added the `theme` setting (`auto`, `light`, or `dark`).
+- Restyled the native editor chrome using visual tokens from EPAM UUI's
+  Loveship themes, including the toolbar, color palette, context menu, selection
+  handles, and size tooltip. Added the `theme` setting (`auto`, `light`, or
+  `dark`). snip is independent and is not affiliated with or endorsed by EPAM.
+- Removed the toolbar's separate drag handle and manual repositioning; the
+  toolbar remains automatically positioned beside the selection.
+- Streamed Explorer file uploads directly from disk instead of loading the
+  entire selected file into memory.

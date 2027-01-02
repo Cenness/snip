@@ -2,7 +2,7 @@ package main
 
 import "testing"
 
-func TestToolbarPlaceKeepsDragHandleOnScreen(t *testing.T) {
+func TestToolbarPlaceKeepsPanelAndControlsOnScreen(t *testing.T) {
 	font := NewFont("Segoe UI", 12, false, 0)
 	defer font.Close()
 
@@ -12,11 +12,14 @@ func TestToolbarPlaceKeepsDragHandleOnScreen(t *testing.T) {
 	screen := Rect{0, 0, 1000, 640}
 	tb.Place(Rect{850, 100, 990, 250}, true, screen, screen)
 
-	if tb.Rect.X0 < screen.X0 || tb.Tab.X0 < screen.X0 || tb.Tab.X1 > screen.X1 {
-		t.Fatalf("toolbar or drag handle is outside screen bounds: toolbar=%+v tab=%+v", tb.Rect, tb.Tab)
+	if tb.Rect.X0 < screen.X0 || tb.Rect.X1 > screen.X1 {
+		t.Fatalf("toolbar is outside screen bounds: toolbar=%+v", tb.Rect)
 	}
 	if tb.items[0].Rect.X0 < tb.Rect.X0 || tb.items[len(tb.items)-1].Rect.X1 > tb.Rect.X1 {
 		t.Fatalf("toolbar controls are not positioned inside the toolbar: %+v", tb.items)
+	}
+	if got, want := tb.Rect.X1-tb.items[len(tb.items)-1].Rect.X1, scalePx(6, 1); got != want {
+		t.Fatalf("toolbar trailing padding = %d, want %d", got, want)
 	}
 
 	before := tb.items[0].Rect

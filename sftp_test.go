@@ -22,9 +22,8 @@ import (
 
 // startTestSSH runs an in-process SSH server with an SFTP subsystem rooted at dir.
 // It accepts only the given client public key and records the negotiated algorithms.
-func startTestSSH(t *testing.T, dir string, clientKey ssh.PublicKey, stallSFTP ...bool) (addr string, negotiated func() ssh.NegotiatedAlgorithms) {
+func startTestSSH(t *testing.T, dir string, clientKey ssh.PublicKey, stallSFTP bool, writeDelay time.Duration) (addr string, negotiated func() ssh.NegotiatedAlgorithms) {
 	t.Helper()
-	stall := len(stallSFTP) != 0 && stallSFTP[0]
 	_, hostPriv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -79,11 +78,15 @@ func startTestSSH(t *testing.T, dir string, clientKey ssh.PublicKey, stallSFTP .
 						for req := range creqs {
 							if req.Type == "subsystem" && string(req.Payload[4:]) == "sftp" {
 								req.Reply(true, nil)
-								if stall {
+								if stallSFTP {
 									_, _ = io.Copy(io.Discard, ch)
 									return
 								}
-								srv, err := sftp.NewServer(ch, sftp.WithServerWorkingDirectory(dir))
+								var sftpChannel io.ReadWriteCloser = ch
+								if writeDelay > 0 {
+									sftpChannel = delayedSFTPChannel{Channel: ch, delay: writeDelay}
+								}
+								srv, err := sftp.NewServer(sftpChannel, sftp.WithServerWorkingDirectory(dir))
 								if err == nil {
 									go func() {
 										srv.Serve()
@@ -100,6 +103,16 @@ func startTestSSH(t *testing.T, dir string, clientKey ssh.PublicKey, stallSFTP .
 		}
 	}()
 	return ln.Addr().String(), func() ssh.NegotiatedAlgorithms { mu.Lock(); defer mu.Unlock(); return last }
+}
+
+type delayedSFTPChannel struct {
+	ssh.Channel
+	delay time.Duration
+}
+
+func (c delayedSFTPChannel) Write(p []byte) (int, error) {
+	time.Sleep(c.delay)
+	return c.Channel.Write(p)
 }
 
 func testClientKey(t *testing.T) (keyPath string, pub ssh.PublicKey) {
@@ -151,7 +164,7 @@ func TestUploadEndToEnd(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "uploads"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	addr, negotiated := startTestSSH(t, dir, pub)
+	addr, negotiated := startTestSSH(t, dir, pub, false, 15*time.Millisecond)
 	host, port, _ := net.SplitHostPort(addr)
 	portNum := 0
 	for _, c := range port {
@@ -190,6 +203,35 @@ func TestUploadEndToEnd(t *testing.T) {
 	if err != nil || !bytes.Equal(archive, data) {
 		t.Fatalf("uploaded arbitrary file mismatch: %v", err)
 	}
+
+	streamData := bytes.Repeat([]byte("streamed SFTP content\n"), 1<<15)
+	streamPath := filepath.Join(t.TempDir(), "large.bin")
+	if err := os.WriteFile(streamPath, streamData, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	streamFile, err := os.Open(streamPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	streamUploader := NewUploader(cfg)
+	streamUploader.timeout = 200 * time.Millisecond
+	streamStarted := time.Now()
+	streamRemote, err := streamUploader.uploadFileFrom(streamFile, "large.bin")
+	streamDuration := time.Since(streamStarted)
+	if closeErr := streamFile.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if err != nil || streamRemote != "uploads/large.bin" {
+		t.Fatalf("stream upload: path=%q err=%v", streamRemote, err)
+	}
+	if streamDuration <= streamUploader.timeout {
+		t.Fatalf("streaming timeout test completed in %v, want longer than %v", streamDuration, streamUploader.timeout)
+	}
+	streamed, err := os.ReadFile(filepath.Join(dir, streamRemote))
+	if err != nil || !bytes.Equal(streamed, streamData) {
+		t.Fatalf("streamed file mismatch: %v", err)
+	}
+
 	if na := negotiated(); na.KeyExchange != "mlkem768x25519-sha256" || na.HostKey != ssh.KeyAlgoED25519 {
 		t.Fatalf("expected post-quantum hybrid KEX and ed25519 host key, got %+v", na)
 	}
@@ -230,7 +272,7 @@ func TestUploadEndToEnd(t *testing.T) {
 
 func TestUploadTimesOutOnStalledSFTP(t *testing.T) {
 	keyPath, pub := testClientKey(t)
-	addr, negotiated := startTestSSH(t, t.TempDir(), pub, true)
+	addr, negotiated := startTestSSH(t, t.TempDir(), pub, true, 0)
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		t.Fatal(err)

@@ -59,20 +59,21 @@ func runShellFileUpload(cfg *Config, path string) error {
 	if !cfg.SFTPEnabled() {
 		return errors.New("SFTP is not configured")
 	}
-	info, err := os.Stat(path)
+	file, err := os.Open(path)
 	if err != nil {
-		return fmt.Errorf("read selected file: %w", err)
+		return fmt.Errorf("open selected file: %w", err)
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return fmt.Errorf("stat selected file: %w", err)
 	}
 	if !info.Mode().IsRegular() {
 		return fmt.Errorf("selected path is not a regular file")
 	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return fmt.Errorf("read selected file: %w", err)
-	}
 	fileName := filepath.Base(path)
 	name, ext := fileLinkParts(fileName)
-	remote, err := NewUploader(cfg.SFTP).UploadFile(data, fileName)
+	remote, err := NewUploader(cfg.SFTP).uploadFileFrom(file, fileName)
 	if err != nil {
 		return err
 	}

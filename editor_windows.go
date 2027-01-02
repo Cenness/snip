@@ -41,7 +41,6 @@ const (
 	dragText
 	dragCrop
 	dragMoveAnn
-	dragToolbar
 	dragSlider
 )
 
@@ -507,15 +506,11 @@ func (e *editor) onDown(x, y int) {
 		e.tb.closeColorPalette()
 	}
 
-	if e.toolbarReady && e.tb.Tab.Contains(x, y) {
-		e.dragMode = dragToolbar
-		e.offX, e.offY = e.tb.Rect.X0, e.tb.Rect.Y0
-		e.markChanged()
-		return
-	}
 	if e.toolbarReady {
-		if idx := e.tb.ItemAt(x, y); idx >= 0 {
-			e.onItemClick(idx, x, y)
+		if e.tb.Rect.Contains(x, y) {
+			if idx := e.tb.ItemAt(x, y); idx >= 0 {
+				e.onItemClick(idx, x, y)
+			}
 			return
 		}
 	}
@@ -580,7 +575,7 @@ func (e *editor) onMouseMove(x, y int) {
 			return
 		}
 		hover := -1
-		if e.toolbarReady && !e.tb.Tab.Contains(x, y) {
+		if e.toolbarReady {
 			hover = e.tb.ItemAt(x, y)
 		}
 		paletteHover := -1
@@ -621,10 +616,6 @@ func (e *editor) onMouseMove(x, y int) {
 			a.MoveBy(float64(dx), float64(dy))
 			e.markChanged()
 		}
-	case dragToolbar:
-		e.tb.manual = true
-		e.tb.moveTo(e.offX+(x-e.startX), e.offY+(y-e.startY))
-		e.clampToolbar()
 	case dragSlider:
 		if idx := e.tb.ItemAt(e.startX, e.startY); idx >= 0 && e.tb.items[idx].Kind == tbSlider {
 			v := e.tb.SliderValue(e.tb.items[idx].Rect, x)
@@ -669,14 +660,6 @@ func (e *editor) resizeSelection(x, y int) {
 	}
 }
 
-func (e *editor) clampToolbar() {
-	w, h := e.img.W, e.img.H
-	tw, th := e.tb.fullWidth(), e.tb.Rect.H()
-	x := clampInt(e.tb.Rect.X0, 0, max(w-tw, 0))
-	y := clampInt(e.tb.Rect.Y0, 0, max(h-th, 0))
-	e.tb.moveTo(x, y)
-}
-
 func (e *editor) onUp(x, y int) {
 	switch e.dragMode {
 	case dragSelect:
@@ -687,7 +670,6 @@ func (e *editor) onUp(x, y int) {
 		} else {
 			e.toolbarReady = true
 		}
-		e.tb.manual = false
 		e.tb.Place(e.sel, e.hasSel, e.primary, e.screenRect())
 	case dragResize:
 		x, y = clampInt(x, 0, e.img.W-1), clampInt(y, 0, e.img.H-1)
@@ -720,7 +702,7 @@ func (e *editor) onDoubleClick(x, y int) {
 	if e.menuOpen {
 		return
 	}
-	if e.toolbarReady && (e.tb.Tab.Contains(x, y) || e.tb.ItemAt(x, y) >= 0 || e.tb.paletteRect.Contains(x, y)) {
+	if e.toolbarReady && (e.tb.Rect.Contains(x, y) || e.tb.paletteRect.Contains(x, y)) {
 		return
 	}
 	if e.tool == ToolSelect {
@@ -820,7 +802,6 @@ func (e *editor) runMenuCommand(command int) {
 	case 7:
 		e.hasSel = false
 		e.sel = Rect{}
-		e.tb.manual = false
 		e.tb.Place(e.sel, false, e.primary, e.screenRect())
 		e.markChanged()
 		e.renderNow()
@@ -1192,7 +1173,6 @@ func (e *editor) crop(r Rect) {
 	e.rebuildDim()
 
 	setWindowPos(e.hwnd, e.vx, e.vy, nimg.W, nimg.H, swpNoZOrder|swpNoActivate)
-	e.tb.manual = false
 	sr := e.screenRect()
 	e.tb.Place(e.sel, false, sr, sr)
 	e.markChanged()
@@ -1395,10 +1375,10 @@ func (e *editor) currentCursor() hcursor {
 	x, y := e.mouseX, e.mouseY
 	arrow := loadCursor(32512)
 	if (e.menuOpen && e.menu.Rect.Contains(x, y)) ||
-		(e.toolbarReady && (e.tb.Tab.Contains(x, y) || e.tb.ItemAt(x, y) >= 0 || e.tb.paletteRect.Contains(x, y))) {
+		(e.toolbarReady && (e.tb.Rect.Contains(x, y) || e.tb.paletteRect.Contains(x, y))) {
 		return arrow
 	}
-	if e.dragMode == dragMoveSel || e.dragMode == dragToolbar {
+	if e.dragMode == dragMoveSel {
 		return loadCursor(32646) // SIZEALL
 	}
 	h := -1

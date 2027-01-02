@@ -91,7 +91,7 @@ type ShadowLayer struct {
 	Alpha   uint8
 }
 
-// Theme contains the Loveship tokens used by snip's native chrome.
+// Theme contains the tokens used by snip's native chrome.
 type Theme struct {
 	Name string
 
@@ -267,7 +267,7 @@ func (t Theme) Font(role FontRole) FontSpec {
 
 func LightTheme() Theme {
 	return Theme{
-		Name:     "loveship-light",
+		Name:     "light",
 		Neutral0: 0xFFFFFFFF, Neutral5: 0xFFFAFAFC, Neutral10: 0xFFF5F6FA,
 		Neutral20: 0xFFEBEDF5, Neutral30: 0xFFE1E3EB, Neutral40: 0xFFCED0DB,
 		Neutral50: 0xFFACAFBF, Neutral60: 0xFF6C6F80, Neutral70: 0xFF474A59,
@@ -306,7 +306,7 @@ func LightTheme() Theme {
 
 func DarkTheme() Theme {
 	return Theme{
-		Name:     "loveship-dark",
+		Name:     "dark",
 		Neutral0: 0xFFFFFFFF, Neutral5: 0xFFFAFAFC, Neutral10: 0xFFE1E3EB,
 		Neutral20: 0xFFACAFBF, Neutral30: 0xFF6C6F80, Neutral40: 0xFF585B69,
 		Neutral50: 0xFF474A59, Neutral60: 0xFF383B4A, Neutral70: 0xFF303240,

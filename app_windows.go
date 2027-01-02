@@ -135,7 +135,7 @@ func runWindows(cfg *Config, cfgPath string, created bool, configErr error) int 
 	if configErr != nil {
 		app.balloon("Configuration error: "+configErr.Error(), true)
 	} else if themeErr != nil {
-		app.balloon("Theme detection failed; using Loveship light: "+themeErr.Error(), true)
+		app.balloon("Theme detection failed; using light theme: "+themeErr.Error(), true)
 	} else if created {
 		app.balloon("Configuration created: "+cfgPath, false)
 	}

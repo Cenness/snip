@@ -16,6 +16,10 @@ the grid in
 and the Loveship IconButton color default in
 [`IconButton.tsx`](https://github.com/epam/UUI/blob/develop/loveship/components/buttons/IconButton.tsx#L15-L24).
 
+snip is an independent implementation, not affiliated with or endorsed by
+EPAM. EPAM, UUI, and Loveship are named only to identify the design reference;
+this repository does not include UUI source code or EPAM logos.
+
 The supplied brief's neutral labels are shifted: in the upstream light theme,
 `neutral-10` is `#F5F6FA`, `neutral-20` is `#EBEDF5`, and `neutral-30` is
 `#E1E3EB`. Consequently `--uui-app-bg` is `#F5F6FA`, not `#E1E3EB`.
@@ -28,10 +32,9 @@ Likewise, the actual Loveship `--uui-primary-50` is `#009ECC` (sky-50), not
 
 | Existing UI role and location | Existing value | Theme token / resulting value |
 | --- | --- | --- |
-| Toolbar panel and drag tab (`toolbar.go`) | `#F21B1E26` | `SurfaceMain`, `#FFFFFF` |
+| Toolbar panel (`toolbar.go`) | `#F21B1E26` | `SurfaceMain`, `#FFFFFF` |
 | Toolbar, palette, and swatch outlines | `#424956`, `#090B0F`, `#4B515B`, `#BCC4D0`, `#D8DCE3` | `ControlBorder` / `Neutral40`, `#CED0DB` |
 | Toolbar separators (`toolbar.go`) | `#3A404B` | `DividerLight` / `Neutral30`, `#E1E3EB` |
-| Toolbar drag grip, normal glyph, disabled glyph | `#8F98A8`, `#B8C0CE` | `Icon` / `Neutral60`, `#6C6F80`; disabled `IconDisabled` / `Neutral50`, `#ACAFBF` |
 | Toolbar active glyph and button label | `#FFFFFF` | `IconActive` / `TextOnPrimary`, `#303240` / `#FFFFFF` as appropriate |
 | Toolbar tool hover and menu hover | `#303641` | `ControlHoverFill` / `Neutral10`, `#F5F6FA` |
 | Toolbar selected-tool fill and outline | `#244D78`, `#438EE0` | `Primary10` / `#E1F4FA` and `Primary50` / `#009ECC` |

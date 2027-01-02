@@ -45,7 +45,7 @@ type TBItem struct {
 
 // Toolbar models the floating annotation toolbar (reference: ShareX).
 type Toolbar struct {
-	Rect, Tab Rect
+	Rect      Rect
 	scale     float64
 	theme     Theme
 	items     []TBItem
@@ -55,7 +55,6 @@ type Toolbar struct {
 	Active    Tool
 	Hover     int // index of the hovered item or -1
 	Pressed   int // index of the pressed item or -1
-	manual    bool
 	uiFont    *Font
 	iconFont  *Font
 	iconMasks map[string]*TextMask
@@ -115,17 +114,12 @@ func (t *Toolbar) Layout(scale float64, uiFont, iconFont *Font) {
 	t.items = append(t.items, TBItem{Kind: tbMenu, Rect: Rect{x, (h - ms) / 2, x + ms, (h-ms)/2 + ms}})
 	x += ms + pad
 
-	tabW, tabH := scalePx(30, s), scalePx(36, s)
 	t.Rect = Rect{0, 0, x, h}
-	overlap := int(2 * s)
-	t.Tab = Rect{x - overlap, (h - tabH) / 2, x + tabW - overlap, (h-tabH)/2 + tabH}
 }
 
 func (t *Toolbar) moveTo(x, y int) {
 	w, h := t.Rect.W(), t.Rect.H()
-	tw, th := t.Tab.W(), t.Tab.H()
 	dx, dy := x-t.Rect.X0, y-t.Rect.Y0
-	overlap := int(2 * t.scale)
 	for i := range t.items {
 		t.items[i].Rect = t.items[i].Rect.Translate(dx, dy)
 	}
@@ -133,27 +127,19 @@ func (t *Toolbar) moveTo(x, y int) {
 		t.dividers[i] += dx
 	}
 	t.Rect = Rect{x, y, x + w, y + h}
-	t.Tab = Rect{x + w - overlap, y + (h-th)/2, x + w + tw - overlap, y + (h-th)/2 + th}
 	t.layoutColorPalette()
-}
-
-func (t *Toolbar) fullWidth() int {
-	return t.Rect.W() + t.Tab.W() - int(2*t.scale)
 }
 
 // Place positions the toolbar below the selection (or above when there is no room),
 // or at the bottom of the primary monitor when nothing is selected.
 func (t *Toolbar) Place(sel Rect, hasSel bool, primary, screen Rect) {
 	t.screen = screen
-	if t.manual {
-		return
-	}
 	h := t.Rect.H()
-	fullW := t.fullWidth()
+	w := t.Rect.W()
 	gap := scalePx(6, t.scale)
 	var x, y int
 	if hasSel {
-		x = (sel.X0+sel.X1)/2 - fullW/2
+		x = (sel.X0+sel.X1)/2 - w/2
 		y = sel.Y1 + gap
 		if y+h > screen.Y1 {
 			y = sel.Y0 - gap - h
@@ -162,10 +148,10 @@ func (t *Toolbar) Place(sel Rect, hasSel bool, primary, screen Rect) {
 			y = screen.Y0 + gap
 		}
 	} else {
-		x = (primary.X0+primary.X1)/2 - fullW/2
+		x = (primary.X0+primary.X1)/2 - w/2
 		y = primary.Y1 - h - scalePx(36, t.scale)
 	}
-	x = clampInt(x, screen.X0, max(screen.X1-fullW, screen.X0))
+	x = clampInt(x, screen.X0, max(screen.X1-w, screen.X0))
 	y = clampInt(y, screen.Y0, max(screen.Y1-h, screen.Y0))
 	t.moveTo(x, y)
 }
@@ -287,22 +273,12 @@ func (t *Toolbar) Draw(c *Canvas) {
 	shadow := scaledShadowLayers(t.theme.ShadowLevel2[:], s)
 	radius := float64(scalePx(t.theme.ContainerRadius, s))
 	c.FillRoundRectShadow(t.Rect, radius, shadow, t.theme.Color(ColorShadow))
-	c.FillRoundRectShadow(t.Tab, radius, shadow, t.theme.Color(ColorShadow))
 	c.FillRoundRect(t.Rect, radius, t.theme.Color(ColorSurfaceMain))
 	c.StrokeRectIn(t.Rect, radius, math.Max(s, 1), t.theme.Color(ColorControlBorder))
-	c.FillRoundRect(t.Tab, radius, t.theme.Color(ColorSurfaceMain))
-	c.StrokeRectIn(t.Tab, radius, math.Max(s, 1), t.theme.Color(ColorControlBorder))
 
 	for _, x := range t.dividers {
 		inset := float64(scalePx(12, s))
 		c.StrokeLine(float64(x)+0.5, float64(t.Rect.Y0)+inset, float64(x)+0.5, float64(t.Rect.Y1)-inset, math.Max(s, 1), t.theme.Color(ColorDividerLight))
-	}
-
-	cx, cy := t.Tab.Center()
-	for row := -1; row <= 1; row++ {
-		for col := 0; col < 2; col++ {
-			c.FillEllipse(float64(cx)+float64(col-1)*4*s+2*s, float64(cy)+float64(row)*4*s, 1.1*s, 1.1*s, t.theme.Color(ColorIcon))
-		}
 	}
 
 	for i := range t.items {

@@ -11,7 +11,7 @@ func TestThemeTokensAndAutoSelection(t *testing.T) {
 		t.Fatalf("light app background = %08x, want source neutral-10", got)
 	}
 	if got := light.Color(ColorPrimary50); got != 0xFF009ECC {
-		t.Fatalf("light primary-50 = %08x, want Loveship sky-50", got)
+		t.Fatalf("light primary-50 = %08x, want light sky-50", got)
 	}
 	if got := light.Color(ColorCritical60); got != 0xFFE22A2A {
 		t.Fatalf("light critical-60 = %08x, want fire-60", got)

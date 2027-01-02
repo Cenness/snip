@@ -11,11 +11,15 @@ desktop content is synthetic; the toolbar and annotation UI are from the app.
 
 | Editor at 100% | Editor at 150% |
 | --- | --- |
-| <img src="docs/images/uui/editor-annotations-100.png" width="480" alt="Loveship editor toolbar, selection, and annotations at 100% DPI"> | <img src="docs/images/uui/editor-annotations-150.png" width="480" alt="Loveship editor toolbar, selection, and annotations at 150% DPI"> |
+| <img src="docs/images/uui/editor-annotations-100.png" width="480" alt="snip editor toolbar, selection, and annotations at 100% DPI"> | <img src="docs/images/uui/editor-annotations-150.png" width="480" alt="snip editor toolbar, selection, and annotations at 150% DPI"> |
 
 The toolbar, palette, dropdown menu, and selection previews at both scales are
 in [`docs/images/uui/`](docs/images/uui/). The original previews are preserved
 in [`docs/images/uui/before/`](docs/images/uui/before/).
+
+The interface is independently implemented and is not affiliated with or
+endorsed by EPAM. EPAM, UUI, and Loveship are referenced only to identify the
+design inspiration; snip does not include UUI code or EPAM logos.
 
 ## Use
 
@@ -32,7 +36,8 @@ in [`docs/images/uui/before/`](docs/images/uui/before/).
 
 When SFTP is configured, start snip to register/update an Explorer menu item.
 Then right-click any file and choose **Upload to _host_** to upload it unchanged
-with its original file name and copy a link.
+with its original file name and copy a link. File data streams to SFTP rather
+than being loaded entirely into memory.
 
 Available tools: select, arrow, line, rectangle, ellipse, pen, text, text with
 arrow, pixelate, and crop. Right-click for undo/redo and other actions.
@@ -43,8 +48,8 @@ Edit the generated `config.yaml` beside `snip.exe`; changes take effect after
 restart. The file documents all settings and defaults. In particular:
 
 - `hotkey` sets the global capture shortcut (default `Alt+1`).
-- `theme` selects the Loveship UI theme: `auto` (default) follows the Windows
-  app theme, while `light` and `dark` force a theme.
+- `theme` selects the UI theme: `auto` (default) follows the Windows app theme,
+  while `light` and `dark` force a theme.
 - `link_template` controls the copied upload URL. `$1` is the file name without
   an extension; `$2` includes the extension. Screenshot uploads use a generated
   name, while Explorer uploads use the selected file name.

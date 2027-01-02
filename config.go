@@ -67,7 +67,7 @@ save_dir: ""
 # Screenshot uploads use a generated name; Explorer uploads use the selected file name.
 link_template: "https://example.com/loc/$1"
 
-# UI theme: auto follows the Windows app theme; light or dark forces Loveship.
+# UI theme: auto follows the Windows app theme; light or dark forces a theme.
 theme: auto
 
 editor:

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -189,8 +190,27 @@ func (u *Uploader) Upload(data []byte, name string) (string, error) {
 
 // UploadFile writes data to remote_dir/fileName and returns the remote path.
 func (u *Uploader) UploadFile(data []byte, fileName string) (string, error) {
+	return u.uploadFileFrom(bytes.NewReader(data), fileName)
+}
+
+type uploadDeadlineWriter struct {
+	dst             io.Writer
+	refreshDeadline func() error
+}
+
+func (w uploadDeadlineWriter) Write(p []byte) (int, error) {
+	if err := w.refreshDeadline(); err != nil {
+		return 0, err
+	}
+	return w.dst.Write(p)
+}
+
+func (u *Uploader) uploadFileFrom(src io.Reader, fileName string) (string, error) {
 	if fileName == "" || fileName == "." || fileName == ".." || strings.ContainsAny(fileName, `/\\`) {
 		return "", fmt.Errorf("invalid remote file name %q", fileName)
+	}
+	if src == nil {
+		return "", errors.New("upload source is nil")
 	}
 	if !u.Configured() {
 		return "", errors.New("sftp is not configured (sftp.host, sftp.user, sftp.remote_dir)")
@@ -260,8 +280,14 @@ func (u *Uploader) UploadFile(data []byte, fileName string) (string, error) {
 		sc.Close()
 	}()
 
+	refreshDeadline := func() error {
+		return conn.SetDeadline(time.Now().Add(timeout))
+	}
 	remote := strings.TrimRight(u.cfg.RemoteDir, "/") + "/" + fileName
 	temp := remote + ".tmp"
+	if err := refreshDeadline(); err != nil {
+		return "", fmt.Errorf("set create deadline for %s: %w", temp, err)
+	}
 	f, err := sc.Create(temp)
 	if err != nil {
 		return "", fmt.Errorf("create %s: %w (does remote_dir exist and is it writable?)", temp, err)
@@ -269,21 +295,30 @@ func (u *Uploader) UploadFile(data []byte, fileName string) (string, error) {
 	complete := false
 	defer func() {
 		if !complete {
+			_ = refreshDeadline()
 			_ = sc.Remove(temp)
 		}
 	}()
-	if n, err := f.Write(data); err != nil {
-		f.Close()
-		return "", fmt.Errorf("write %s: %w", temp, err)
-	} else if n != len(data) {
-		f.Close()
-		return "", fmt.Errorf("write %s: %w", temp, io.ErrShortWrite)
+	if _, err := io.Copy(uploadDeadlineWriter{dst: f, refreshDeadline: refreshDeadline}, src); err != nil {
+		_ = refreshDeadline()
+		_ = f.Close()
+		return "", fmt.Errorf("stream %s: %w", temp, err)
+	}
+	if err := refreshDeadline(); err != nil {
+		_ = f.Close()
+		return "", fmt.Errorf("set close deadline for %s: %w", temp, err)
 	}
 	if err := f.Close(); err != nil {
 		return "", fmt.Errorf("close %s: %w", temp, err)
 	}
+	if err := refreshDeadline(); err != nil {
+		return "", fmt.Errorf("set chmod deadline for %s: %w", temp, err)
+	}
 	if err := sc.Chmod(temp, 0o644); err != nil {
 		return "", fmt.Errorf("chmod %s: %w", temp, err)
+	}
+	if err := refreshDeadline(); err != nil {
+		return "", fmt.Errorf("set rename deadline for %s: %w", temp, err)
 	}
 	if err := sc.Rename(temp, remote); err != nil {
 		return "", fmt.Errorf("rename %s to %s: %w", temp, remote, err)
