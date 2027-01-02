@@ -1430,5 +1430,5 @@ func rgbRef(argb uint32) uint32 {
 }
 
 func argbFromRef(ref uint32) uint32 {
-	return 0xFF000000 | ((ref & 0xFF) << 16) | (ref & 0xFF00) | ((ref >> 16) & 0xFF)
+	return uint32(255)<<24 | ((ref & 0xFF) << 16) | (ref & 0xFF00) | ((ref >> 16) & 0xFF)
 }

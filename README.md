@@ -9,9 +9,13 @@ it, or upload it over SFTP and copy the generated link.
 These previews are rendered from sample data by the editor's renderer. The
 desktop content is synthetic; the toolbar and annotation UI are from the app.
 
-| Editor | Selection size |
+| Editor at 100% | Editor at 150% |
 | --- | --- |
-| <img src="docs/images/editor-preview.png" width="480" alt="Editor toolbar, selection, and annotations"> | <img src="docs/images/selection-size-preview.png" width="480" alt="Selection size label"> |
+| <img src="docs/images/uui/editor-annotations-100.png" width="480" alt="Loveship editor toolbar, selection, and annotations at 100% DPI"> | <img src="docs/images/uui/editor-annotations-150.png" width="480" alt="Loveship editor toolbar, selection, and annotations at 150% DPI"> |
+
+The toolbar, palette, dropdown menu, and selection previews at both scales are
+in [`docs/images/uui/`](docs/images/uui/). The original previews are preserved
+in [`docs/images/uui/before/`](docs/images/uui/before/).
 
 ## Use
 
@@ -39,6 +43,8 @@ Edit the generated `config.yaml` beside `snip.exe`; changes take effect after
 restart. The file documents all settings and defaults. In particular:
 
 - `hotkey` sets the global capture shortcut (default `Alt+1`).
+- `theme` selects the Loveship UI theme: `auto` (default) follows the Windows
+  app theme, while `light` and `dark` force a theme.
 - `link_template` controls the copied upload URL. `$1` is the file name without
   an extension; `$2` includes the extension. Screenshot uploads use a generated
   name, while Explorer uploads use the selected file name.

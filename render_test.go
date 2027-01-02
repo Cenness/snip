@@ -126,6 +126,95 @@ func TestRenderFrame(t *testing.T) {
 	}
 }
 
+func TestRenderUUIReviewImages(t *testing.T) {
+	if os.Getenv("SNIP_RENDER") == "" {
+		t.Skip("set SNIP_RENDER=1 to write UUI review images")
+	}
+	if err := os.MkdirAll("docs/images/uui", 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	const w, h = 1200, 800
+	screen := Rect{0, 0, w, h}
+	base := syntheticScreen(w, h)
+	theme := LightTheme()
+	sel := Rect{50, 40, 950, 600}
+	anns := sampleAnnnotations()
+	for _, scale := range []float64{1, 1.5} {
+		dpi := "100"
+		if scale == 1.5 {
+			dpi = "150"
+		}
+		ui := NewFont("Segoe UI", scalePx(14, scale), false, 0)
+		icon := NewFont("Segoe UI", scalePx(14, scale), true, 0)
+		text := NewFont("Segoe UI", scalePx(18, scale), false, 0)
+		var tb Toolbar
+		tb.theme = theme
+		tb.Min, tb.Max, tb.Value = 1, 10, 4
+		tb.Color = 0xFFFF4000
+		tb.Active = ToolSelect
+		tb.Layout(scale, ui, icon)
+		tb.Place(sel, true, screen, screen)
+
+		drawToolbar := func(name string) {
+			img := NewImg(w, h)
+			c := NewCanvas(img)
+			c.FillRect(screen, theme.Color(ColorAppBG))
+			tb.Draw(c)
+			writePNG(t, img, "docs/images/uui/"+name+"-"+dpi+".png")
+		}
+
+		tb.Hover, tb.Pressed = -1, -1
+		tb.Active = ToolSelect
+		drawToolbar("toolbar-default")
+		tb.Hover = 3
+		drawToolbar("toolbar-hover")
+		tb.Hover = -1
+		tb.Active = ToolRect
+		drawToolbar("toolbar-active")
+		tb.Active = ToolSelect
+		tb.toggleColorPalette(screen)
+		drawToolbar("palette-open")
+		tb.closeColorPalette()
+
+		menuItems := []DropdownItem{
+			{Command: 1, Label: "Undo", Shortcut: "Ctrl+Z", Enabled: false},
+			{Command: 2, Label: "Redo", Shortcut: "Ctrl+Y", Enabled: false},
+			{Separator: true},
+			{Command: 3, Label: "Copy image", Shortcut: "Ctrl+C", Enabled: true},
+			{Command: 4, Label: "Save image…", Shortcut: "Ctrl+S", Enabled: true},
+			{Command: 5, Label: "Upload", Shortcut: "Enter", Enabled: true},
+			{Separator: true},
+			{Command: 8, Label: "Cancel", Shortcut: "Esc", Enabled: true},
+		}
+		menu := NewDropdownMenu(menuItems, 620, 220, screen, ui, theme, scale)
+		menu.Hover = 3
+		menuImg := NewImg(w, h)
+		copy(menuImg.Pix, base.Pix)
+		menu.Draw(NewCanvas(menuImg))
+		writePNG(t, menuImg, "docs/images/uui/context-menu-"+dpi+".png")
+
+		dim := make([]uint32, len(base.Pix))
+		DimCopy(dim, base.Pix, 140)
+		opts := DrawOpts{DimFactor: 128, FillAlpha: 255, CalloutBg: 0xF0FFFFFF, CalloutBorder: 2, Font: text}
+		overlay := NewImg(w, h)
+		var overlayCache DimCache
+		ComposeFrameThemed(NewCanvas(overlay), base.Pix, dim, w, sel, true, nil, nil, &opts, &overlayCache, -1, true, ui, nil, theme, scale)
+		writePNG(t, overlay, "docs/images/uui/overlay-selection-"+dpi+".png")
+
+		tb.Active, tb.Hover = ToolArrow, 2
+		tb.Place(sel, true, screen, screen)
+		editor := NewImg(w, h)
+		var editorCache DimCache
+		ComposeFrameThemed(NewCanvas(editor), base.Pix, dim, w, sel, true, anns, nil, &opts, &editorCache, 6, false, ui, &tb, theme, scale)
+		writePNG(t, editor, "docs/images/uui/editor-annotations-"+dpi+".png")
+
+		ui.Close()
+		icon.Close()
+		text.Close()
+	}
+}
+
 func TestShapesRenderPixels(t *testing.T) {
 	img := NewImg(64, 64)
 	c := NewCanvas(img)

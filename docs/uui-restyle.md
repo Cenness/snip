@@ -114,3 +114,24 @@ shadows are kept local to small chrome bounds so they do not add per-frame
 large-area blur work. The current editor screenshot is the captured desktop
 image itself, so a page-colored margin can only be shown around a cropped image;
 it must not alter exported pixels or capture behavior.
+
+## Review renders
+
+The headless `TestRenderUUIReviewImages` renderer writes toolbar default, hover,
+active, palette-open, context-menu, overlay-selection, and editor-with-
+annotations images at both 100% and 150% scale:
+
+| State | 100% | 150% |
+| --- | --- | --- |
+| Toolbar default | [`toolbar-default-100.png`](./images/uui/toolbar-default-100.png) | [`toolbar-default-150.png`](./images/uui/toolbar-default-150.png) |
+| Toolbar hover | [`toolbar-hover-100.png`](./images/uui/toolbar-hover-100.png) | [`toolbar-hover-150.png`](./images/uui/toolbar-hover-150.png) |
+| Toolbar active | [`toolbar-active-100.png`](./images/uui/toolbar-active-100.png) | [`toolbar-active-150.png`](./images/uui/toolbar-active-150.png) |
+| Palette open | [`palette-open-100.png`](./images/uui/palette-open-100.png) | [`palette-open-150.png`](./images/uui/palette-open-150.png) |
+| Context menu | [`context-menu-100.png`](./images/uui/context-menu-100.png) | [`context-menu-150.png`](./images/uui/context-menu-150.png) |
+| Overlay selection | [`overlay-selection-100.png`](./images/uui/overlay-selection-100.png) | [`overlay-selection-150.png`](./images/uui/overlay-selection-150.png) |
+| Editor with annotations | [`editor-annotations-100.png`](./images/uui/editor-annotations-100.png) | [`editor-annotations-150.png`](./images/uui/editor-annotations-150.png) |
+
+The original editor and selection-size previews, retained as before images, are
+[`before/editor-preview-100.png`](./images/uui/before/editor-preview-100.png)
+and
+[`before/selection-size-preview-100.png`](./images/uui/before/selection-size-preview-100.png).
