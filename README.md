@@ -25,6 +25,7 @@ design inspiration; snip does not include UUI code or EPAM logos.
 
 1. Run `snip.exe`. On first launch, it creates `config.yaml` beside the
    executable.
+   Run `snip.exe --version` to print the installed version.
 2. Press **Alt+1** (or click the tray icon) and drag to select a region.
 3. Choose a tool from the toolbar and annotate the selection. Hold **Shift**
    to snap lines/arrows to straight angles or make rectangles/ellipses square
@@ -92,4 +93,5 @@ GOOS=windows GOARCH=amd64 go build -ldflags="-H=windowsgui" -o dist/snip.exe .
 ```
 
 The build uses the Windows GUI subsystem, so starting `snip.exe` does not open
-a console window.
+a console window. Builds not produced by the release workflow report `dev`
+with `snip.exe --version`.

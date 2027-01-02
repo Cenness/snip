@@ -11,3 +11,5 @@
   toolbar remains automatically positioned beside the selection.
 - Streamed Explorer file uploads directly from disk instead of loading the
   entire selected file into memory.
+- Added `--version` to print the app version; release builds report their
+  release tag.
