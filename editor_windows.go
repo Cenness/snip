@@ -72,6 +72,7 @@ type editor struct {
 	uiFont       *Font
 	iconFont     *Font
 	calloutBrush hbrush
+	editBrush    hbrush
 
 	sel          Rect
 	hasSel       bool
@@ -102,6 +103,8 @@ type editor struct {
 	editPending bool
 
 	tb       Toolbar
+	menu     DropdownMenu
+	menuOpen bool
 	dimCache DimCache
 
 	dirty         bool
@@ -233,6 +236,9 @@ func (e *editor) onCreate() error {
 	if e.scale <= 0 {
 		e.scale = 1
 	}
+	if e.app.theme.Name == "" {
+		e.app.theme = LightTheme()
+	}
 	if client, ok := getClientRect(e.hwnd); ok {
 		logf("editor capture=%dx%d client=%dx%d dpi=%d", e.img.W, e.img.H, client.W(), client.H(), dpi)
 	}
@@ -247,9 +253,11 @@ func (e *editor) onCreate() error {
 
 	ed := e.cfg.Editor
 	e.textFont = NewFont(ed.Font, int(math.Round(float64(ed.FontSize)*e.scale)), false, 0)
-	e.uiFont = NewFont("Segoe UI", int(math.Round(12*e.scale)), false, 0)
-	e.iconFont = NewFont("Segoe UI", int(math.Round(12*e.scale)), true, 0)
+	bodyFont := e.app.theme.Font(FontBody)
+	e.uiFont = NewFont(bodyFont.Family, scalePx(bodyFont.Size, e.scale), bodyFont.Weight >= 600, 0)
+	e.iconFont = NewFont(bodyFont.Family, scalePx(bodyFont.Size, e.scale), true, 0)
 	e.calloutBrush = createSolidBrush(rgbRef(e.cfg.calloutBackground()))
+	e.editBrush = createSolidBrush(rgbRef(e.app.theme.Color(ColorSurfaceMain)))
 	e.rebuildDim()
 
 	e.color = e.cfg.editorColor()
@@ -258,6 +266,7 @@ func (e *editor) onCreate() error {
 	e.tb.Min, e.tb.Max, e.tb.Value = 1, 10, e.size
 	e.tb.Color = e.color
 	e.tb.Active = ToolSelect
+	e.tb.theme = e.app.theme
 	e.tb.Layout(e.scale, e.uiFont, e.iconFont)
 	e.tb.Place(e.sel, false, e.primary, e.screenRect())
 	e.dirty = true
@@ -304,6 +313,10 @@ func (e *editor) releaseResources() {
 	if e.calloutBrush != 0 {
 		deleteObject(hgdiobj(e.calloutBrush))
 		e.calloutBrush = 0
+	}
+	if e.editBrush != 0 {
+		deleteObject(hgdiobj(e.editBrush))
+		e.editBrush = 0
 	}
 }
 
@@ -381,6 +394,16 @@ func (e *editor) render() {
 	if e.toolbarReady && (e.dragMode == dragText || e.dragMode == dragCrop) {
 		e.tb.Draw(c)
 	}
+	if e.editAnn >= 0 && e.editAnn < len(e.anns) {
+		box := e.anns[e.editAnn].TextBox()
+		radius := float64(scalePx(e.app.theme.ControlRadius, e.scale))
+		c.FillRoundRectShadow(box, radius, scaledShadowLayers(e.app.theme.ShadowLevel1[:], e.scale), e.app.theme.Color(ColorShadow))
+		c.FillRoundRect(box, radius, e.app.theme.Color(ColorSurfaceMain))
+		c.StrokeRectIn(box, radius, math.Max(e.scale, 1), e.app.theme.Color(ColorControlBorderFocus))
+	}
+	if e.menuOpen {
+		e.menu.Draw(c)
+	}
 	e.dirty = false
 	e.lastRender = getTickCount64()
 }
@@ -444,6 +467,16 @@ func (e *editor) annAt(x, y int) int {
 }
 
 func (e *editor) onDown(x, y int) {
+	if e.menuOpen {
+		if e.menu.Rect.Contains(x, y) {
+			if idx := e.menu.ItemAt(x, y); idx >= 0 && e.menu.Items[idx].Enabled {
+				e.chooseMenuItem(idx)
+			}
+			return
+		}
+		e.menuOpen = false
+		e.renderNow()
+	}
 	e.commitEdit()
 	setFocus(e.hwnd)
 	e.curX, e.curY = x, y
@@ -535,6 +568,17 @@ func (e *editor) onMouseMove(x, y int) {
 	e.curX, e.curY = x, y
 	switch e.dragMode {
 	case dragNone:
+		if e.menuOpen {
+			hover := e.menu.ItemAt(x, y)
+			if hover >= 0 && !e.menu.Items[hover].Enabled {
+				hover = -1
+			}
+			if hover != e.menu.Hover {
+				e.menu.Hover = hover
+				e.requestRender()
+			}
+			return
+		}
 		hover := -1
 		if e.toolbarReady && !e.tb.Tab.Contains(x, y) {
 			hover = e.tb.ItemAt(x, y)
@@ -673,6 +717,9 @@ func (e *editor) onUp(x, y int) {
 }
 
 func (e *editor) onDoubleClick(x, y int) {
+	if e.menuOpen {
+		return
+	}
 	if e.toolbarReady && (e.tb.Tab.Contains(x, y) || e.tb.ItemAt(x, y) >= 0 || e.tb.paletteRect.Contains(x, y)) {
 		return
 	}
@@ -737,8 +784,49 @@ func (e *editor) onItemClick(idx, x, y int) {
 		e.upload()
 	case tbMenu:
 		e.popupMenu(x, y)
+		return
 	}
 	e.renderNow()
+}
+
+func (e *editor) chooseMenuItem(idx int) {
+	if idx < 0 || idx >= len(e.menu.Items) {
+		return
+	}
+	item := e.menu.Items[idx]
+	if !item.Enabled || item.Separator {
+		return
+	}
+	e.menuOpen = false
+	e.markChanged()
+	e.renderNow()
+	e.runMenuCommand(item.Command)
+}
+
+func (e *editor) runMenuCommand(command int) {
+	switch command {
+	case 1:
+		e.undoLast()
+	case 2:
+		e.redoLast()
+	case 3:
+		e.copyImage()
+	case 4:
+		e.save()
+	case 5:
+		e.upload()
+	case 6:
+		e.deleteAnn(e.selAnn)
+	case 7:
+		e.hasSel = false
+		e.sel = Rect{}
+		e.tb.manual = false
+		e.tb.Place(e.sel, false, e.primary, e.screenRect())
+		e.markChanged()
+		e.renderNow()
+	case 8:
+		e.cancel()
+	}
 }
 
 // --- shapes ---
@@ -942,6 +1030,14 @@ func (e *editor) layoutTextAnn(a *Annotation) {
 }
 
 // beginEdit starts editing annotation i in a child EDIT control.
+func (e *editor) editControlRect(box Rect) Rect {
+	inset := max(1, scalePx(1, e.scale))
+	if box.W() <= 2*inset || box.H() <= 2*inset {
+		return box
+	}
+	return Rect{box.X0 + inset, box.Y0 + inset, box.X1 - inset, box.Y1 - inset}
+}
+
 func (e *editor) beginEdit(i int, isNew bool) {
 	if i < 0 || i >= len(e.anns) {
 		return
@@ -958,9 +1054,10 @@ func (e *editor) beginEdit(i int, isNew bool) {
 	e.renderNow() // paint the box before the edit control covers it
 
 	box := a.TextBox()
+	control := e.editControlRect(box)
 	cls := mustUTF16Ptr("EDIT")
 	h, err := createWindowEx(0, cls, nil, wsChild|wsVisible|esMultiline|esAutoVScroll,
-		box.X0, box.Y0, max(box.W(), 1), max(box.H(), 1), e.hwnd, 0, e.app.inst, nil)
+		control.X0, control.Y0, max(control.W(), 1), max(control.H(), 1), e.hwnd, 0, e.app.inst, nil)
 	if err != nil {
 		logf("edit control: %v", err)
 		e.editAnn = -1
@@ -1006,8 +1103,9 @@ func (e *editor) onCtlColor(dc hdc, child hwnd) uintptr {
 			setBkColor(dc, rgbRef(e.cfg.calloutBackground()))
 			return uintptr(e.calloutBrush)
 		}
-		setBkMode(dc, 1 /*TRANSPARENT*/)
-		return uintptr(getStockObject(5 /*HOLLOW_BRUSH*/))
+		setBkMode(dc, 2 /*OPAQUE*/)
+		setBkColor(dc, rgbRef(e.app.theme.Color(ColorSurfaceMain)))
+		return uintptr(e.editBrush)
 	}
 	return defWindowProc(e.hwnd, wmCtlColorEdit, uintptr(dc), uintptr(child))
 }
@@ -1024,7 +1122,8 @@ func (e *editor) applyEditChange() {
 	e.layoutTextAnn(a)
 	box := a.TextBox()
 	if box != old {
-		setWindowPos(e.editHwnd, box.X0, box.Y0, max(box.W(), 1), max(box.H(), 1), swpNoZOrder|swpNoActivate)
+		control := e.editControlRect(box)
+		setWindowPos(e.editHwnd, control.X0, control.Y0, max(control.W(), 1), max(control.H(), 1), swpNoZOrder|swpNoActivate)
 		u := old.Union(box).Inflate(int(e.padPx()) + 6)
 		e.markChanged()
 		invalidateRect(e.hwnd, &rect{int32(u.X0), int32(u.Y0), int32(u.X1), int32(u.Y1)}, false)
@@ -1193,50 +1292,27 @@ func (e *editor) pickColor() {
 }
 
 func (e *editor) popupMenu(x, y int) {
-	m := createPopupMenu()
-	appendMenu(m, 0, 1, "Undo\tCtrl+Z")
-	appendMenu(m, 0, 2, "Redo\tCtrl+Y")
-	appendMenu(m, mfSeparator, 0, "")
-	appendMenu(m, 0, 3, "Copy image\tCtrl+C")
-	appendMenu(m, 0, 4, "Save image…\tCtrl+S")
+	items := []DropdownItem{
+		{Command: 1, Label: "Undo", Shortcut: "Ctrl+Z", Enabled: len(e.undo) > 0},
+		{Command: 2, Label: "Redo", Shortcut: "Ctrl+Y", Enabled: len(e.redo) > 0},
+		{Separator: true},
+		{Command: 3, Label: "Copy image", Shortcut: "Ctrl+C", Enabled: true},
+		{Command: 4, Label: "Save image…", Shortcut: "Ctrl+S", Enabled: true},
+	}
 	if e.app.cfg.SFTPEnabled() {
-		appendMenu(m, 0, 5, "Upload\tEnter")
+		items = append(items, DropdownItem{Command: 5, Label: "Upload", Shortcut: "Enter", Enabled: true})
 	}
 	if e.selAnn >= 0 {
-		appendMenu(m, mfSeparator, 0, "")
-		appendMenu(m, 0, 6, "Delete annotation\tDel")
+		items = append(items, DropdownItem{Separator: true}, DropdownItem{Command: 6, Label: "Delete annotation", Shortcut: "Del", Enabled: true})
 	}
 	if e.hasSel {
-		appendMenu(m, mfSeparator, 0, "")
-		appendMenu(m, 0, 7, "Remove selection")
+		items = append(items, DropdownItem{Separator: true}, DropdownItem{Command: 7, Label: "Remove selection", Enabled: true})
 	}
-	appendMenu(m, mfSeparator, 0, "")
-	appendMenu(m, 0, 8, "Cancel\tEsc")
-	setForegroundWindow(e.hwnd)
-	cmd := trackPopupMenu(m, x, y, e.hwnd)
-	postMessage(e.hwnd, wmNull, 0, 0)
-	destroyMenu(m)
-	switch cmd {
-	case 1:
-		e.undoLast()
-	case 2:
-		e.redoLast()
-	case 3:
-		e.copyImage()
-	case 4:
-		e.save()
-	case 5:
-		e.upload()
-	case 6:
-		e.deleteAnn(e.selAnn)
-	case 7:
-		e.hasSel = false
-		e.sel = Rect{}
-		e.tb.manual = false
-		e.tb.Place(e.sel, false, e.primary, e.screenRect())
-		e.markChanged()
-		e.renderNow()
-	}
+	items = append(items, DropdownItem{Separator: true}, DropdownItem{Command: 8, Label: "Cancel", Shortcut: "Esc", Enabled: true})
+	e.menu = NewDropdownMenu(items, x, y, e.screenRect(), e.uiFont, e.app.theme, e.scale)
+	e.menuOpen = true
+	e.markChanged()
+	e.renderNow()
 }
 
 // --- keyboard ---
@@ -1246,6 +1322,36 @@ func (e *editor) onKey(vk uint32) {
 		return // the edit control has focus and handles its own keys
 	}
 	ctrl := keyDown(vkControl)
+	if e.menuOpen {
+		switch vk {
+		case vkEscape:
+			e.menuOpen = false
+			e.renderNow()
+			return
+		case vkUp:
+			e.menu.MoveHover(-1)
+			e.renderNow()
+			return
+		case vkDown:
+			e.menu.MoveHover(1)
+			e.renderNow()
+			return
+		case vkReturn, vkSpace:
+			e.chooseMenuItem(e.menu.Hover)
+			return
+		}
+		if ctrl {
+			closed := false
+			switch vk {
+			case 'Z', 'Y', 'C', 'S':
+				e.menuOpen = false
+				closed = true
+			}
+			if closed {
+				e.renderNow()
+			}
+		}
+	}
 	switch vk {
 	case vkEscape:
 		if e.tb.paletteOpen {
@@ -1288,7 +1394,8 @@ func (e *editor) onKey(vk uint32) {
 func (e *editor) currentCursor() hcursor {
 	x, y := e.mouseX, e.mouseY
 	arrow := loadCursor(32512)
-	if e.toolbarReady && (e.tb.Tab.Contains(x, y) || e.tb.ItemAt(x, y) >= 0 || e.tb.paletteRect.Contains(x, y)) {
+	if (e.menuOpen && e.menu.Rect.Contains(x, y)) ||
+		(e.toolbarReady && (e.tb.Tab.Contains(x, y) || e.tb.ItemAt(x, y) >= 0 || e.tb.paletteRect.Contains(x, y))) {
 		return arrow
 	}
 	if e.dragMode == dragMoveSel || e.dragMode == dragToolbar {
