@@ -226,7 +226,7 @@ func TestArrowShaftAndHeadJointBlendsOnce(t *testing.T) {
 	}
 }
 
-func TestDrawSelectionOmitsResizeHandles(t *testing.T) {
+func TestDrawSelectionUsesAccentAndVisibleHandles(t *testing.T) {
 	const background = uint32(0xFF234567)
 	img := NewImg(40, 40)
 	for i := range img.Pix {
@@ -235,11 +235,19 @@ func TestDrawSelectionOmitsResizeHandles(t *testing.T) {
 
 	DrawSelection(NewCanvas(img), Rect{10, 10, 30, 30})
 
-	if got := img.Pix[8*img.W+20]; got != background {
-		t.Fatalf("resize handle still drawn outside selection: %08x", got)
+	if got := img.Pix[10*img.W+15]; got == background {
+		t.Fatalf("selection outline = %08x, want primary", got)
 	}
-	if got := img.Pix[10*img.W+20]; got != 0xFFFFFFFF {
-		t.Fatalf("selection outline missing: %08x", got)
+	if got := img.Pix[10*img.W+10]; got != LightTheme().Color(ColorSurfaceMain) {
+		t.Fatalf("resize handle fill = %08x, want white", got)
+	}
+	if got := img.Pix[10*img.W+6]; got != LightTheme().Color(ColorIcon) {
+		t.Fatalf("resize handle border = %08x, want neutral icon color", got)
+	}
+	for _, r := range handleRects(Rect{10, 10, 30, 30}, 8) {
+		if r.W() != 8 || r.H() != 8 {
+			t.Fatalf("handle has size %dx%d, want 8x8", r.W(), r.H())
+		}
 	}
 }
 

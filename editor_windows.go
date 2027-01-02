@@ -321,7 +321,7 @@ func (e *editor) close(res *CaptureResult) {
 
 func (e *editor) screenRect() Rect { return Rect{0, 0, e.img.W, e.img.H} }
 func (e *editor) dragRect() Rect   { return RectC(e.startX, e.startY, e.curX, e.curY) }
-func (e *editor) handleSize() int  { return max(6, int(math.Round(6*e.scale))) }
+func (e *editor) handleSize() int  { return max(8, scalePx(8, e.scale)) }
 func (e *editor) penWidth() int    { return max(1, int(math.Round(float64(e.size)*e.scale))) }
 func (e *editor) padPx() float64   { return math.Max(3, math.Round(4*e.scale)) }
 func (e *editor) pixSize() int {
@@ -363,18 +363,18 @@ func (e *editor) render() {
 	if e.toolbarReady {
 		tb = &e.tb
 	}
-	ComposeFrame(c, e.img.Pix, e.dim, w, e.sel, e.hasSel, e.anns, e.cur, &opts, &e.dimCache, e.selAnn,
-		e.dragMode == dragSelect || e.dragMode == dragResize, e.uiFont, tb)
+	ComposeFrameThemed(c, e.img.Pix, e.dim, w, e.sel, e.hasSel, e.anns, e.cur, &opts, &e.dimCache, e.selAnn,
+		e.dragMode == dragSelect || e.dragMode == dragResize, e.uiFont, tb, e.app.theme, e.scale)
 	// tool previews
 	switch e.dragMode {
 	case dragText:
 		if r := e.dragRect(); !r.Empty() {
-			c.DashedRect(r, 0xFFFFFFFF, 4, 0)
+			c.DashedRect(r, e.app.theme.Color(ColorSelectionDashLight), 4, 0)
 		}
 	case dragCrop:
 		if r := e.dragRect(); !r.Empty() {
 			c.DimInPlace(r, e.dimFactor())
-			c.DashedRect(r, 0xFFFFFFFF, 4, 0)
+			c.DashedRect(r, e.app.theme.Color(ColorSelectionDashLight), 4, 0)
 		}
 	}
 	// the previews above are drawn after the toolbar: redraw the toolbar so it stays on top

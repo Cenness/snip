@@ -1,6 +1,9 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"math"
+)
 
 // handleRects returns the 8 resize handles: 0 TL, 1 T, 2 TR, 3 R, 4 BR, 5 B, 6 BL, 7 L.
 func handleRects(sel Rect, hs int) [8]Rect {
@@ -31,24 +34,44 @@ func HandleAt(sel Rect, hs, x, y int) int {
 
 // DrawSelection draws the selection border.
 func DrawSelection(c *Canvas, sel Rect) {
-	c.StrokeRectPx(sel.Inflate(1), 0xFF000000)
-	c.StrokeRectPx(sel, 0xFFFFFFFF)
+	DrawSelectionThemed(c, sel, LightTheme(), 1)
 }
 
-// DrawSizeLabel draws a "W × H" label below the bottom-right corner of r.
 func DrawSizeLabel(c *Canvas, f *Font, r Rect, screen Rect) {
+	DrawSizeLabelThemed(c, f, r, screen, LightTheme(), 1)
+}
+
+func DrawSelectionThemed(c *Canvas, sel Rect, theme Theme, scale float64) {
+	if sel.Empty() {
+		return
+	}
+	c.StrokeRectIn(sel, 0, math.Max(scale, 1), theme.Color(ColorPrimary50))
+	handles := handleRects(sel, max(1, scalePx(8, scale)))
+	shadow := scaledShadowLayers(theme.ShadowLevel1[:], scale)
+	for _, handle := range handles {
+		c.FillRoundRectShadow(handle, 0, shadow, theme.Color(ColorShadow))
+	}
+	for _, handle := range handles {
+		c.FillRect(handle, theme.Color(ColorSurfaceMain))
+		c.StrokeRectIn(handle, 0, math.Max(scale, 1), theme.Color(ColorIcon))
+	}
+}
+
+// DrawSizeLabelThemed draws a UUI-style size tooltip below the bottom-right corner of r.
+func DrawSizeLabelThemed(c *Canvas, f *Font, r Rect, screen Rect, theme Theme, scale float64) {
 	m := f.Mask(fmt.Sprintf("%d × %d", r.W(), r.H()), 0)
 	if m == nil || m.W == 0 || m.H == 0 {
 		return
 	}
-	pad := 4
-	box := Rect{0, 0, m.W + 2*pad, m.H + 2*pad}
-	box = box.Translate(r.X1-box.W(), r.Y1+6)
+	padX, padY := scalePx(12, scale), scalePx(6, scale)
+	gap := scalePx(6, scale)
+	box := Rect{0, 0, m.W + 2*padX, m.H + 2*padY}
+	box = box.Translate(r.X1-box.W(), r.Y1+gap)
 	if box.X1 > screen.X1 {
 		box = box.Translate(screen.X1-box.X1, 0)
 	}
 	if box.Y1 > screen.Y1 {
-		box = box.Translate(0, r.Y0-box.H()-6-box.Y0)
+		box = box.Translate(0, r.Y0-box.H()-gap-box.Y0)
 	}
 	if box.X0 < screen.X0 {
 		box = box.Translate(screen.X0-box.X0, 0)
@@ -56,8 +79,9 @@ func DrawSizeLabel(c *Canvas, f *Font, r Rect, screen Rect) {
 	if box.Y0 < screen.Y0 {
 		box = box.Translate(0, screen.Y0-box.Y0)
 	}
-	c.FillRoundRect(box, 3, 0xC0202020)
-	c.DrawMask(m, box.X0+pad, box.Y0+pad, 0xFFFFFFFF)
+	c.FillRoundRectShadow(box, float64(scalePx(theme.ControlRadius, scale)), scaledShadowLayers(theme.ShadowLevel2[:], scale), theme.Color(ColorShadow))
+	c.FillRoundRect(box, float64(scalePx(theme.ControlRadius, scale)), theme.Color(ColorNeutral80))
+	c.DrawMask(m, box.X0+padX, box.Y0+padY, theme.Color(ColorNeutral0))
 }
 
 // DimCache caches the dimmed copy of the frame content below the first "dim" annotation.
@@ -71,6 +95,11 @@ type DimCache struct {
 // for the live view, so tests exercise exactly what the application draws.
 func ComposeFrame(c *Canvas, base, dim []uint32, w int, sel Rect, hasSel bool, anns []*Annotation,
 	cur *Annotation, opts *DrawOpts, cache *DimCache, selAnn int, showSize bool, uiFont *Font, tb *Toolbar) {
+	ComposeFrameThemed(c, base, dim, w, sel, hasSel, anns, cur, opts, cache, selAnn, showSize, uiFont, tb, LightTheme(), 1)
+}
+
+func ComposeFrameThemed(c *Canvas, base, dim []uint32, w int, sel Rect, hasSel bool, anns []*Annotation,
+	cur *Annotation, opts *DrawOpts, cache *DimCache, selAnn int, showSize bool, uiFont *Font, tb *Toolbar, theme Theme, scale float64) {
 	renderBaseRows(c.pix, base, dim, w, sel, hasSel && !sel.Empty())
 	cacheOK := true
 	draw := func(a *Annotation) {
@@ -88,15 +117,15 @@ func ComposeFrame(c *Canvas, base, dim []uint32, w int, sel Rect, hasSel bool, a
 		draw(cur)
 	}
 	if hasSel && !sel.Empty() {
-		DrawSelection(c, sel)
+		DrawSelectionThemed(c, sel, theme, scale)
 		if showSize {
-			DrawSizeLabel(c, uiFont, sel, Rect{0, 0, w, len(c.pix) / w})
+			DrawSizeLabelThemed(c, uiFont, sel, Rect{0, 0, w, len(c.pix) / w}, theme, scale)
 		}
 	}
 	if selAnn >= 0 && selAnn < len(anns) {
 		b := anns[selAnn].Bounds().Inflate(2)
-		c.DashedRect(b, 0xFF000000, 4, 0)
-		c.DashedRect(b, 0xFFFFFFFF, 4, 2)
+		c.DashedRect(b, theme.Color(ColorSelectionDashDark), 4, 0)
+		c.DashedRect(b, theme.Color(ColorSelectionDashLight), 4, 2)
 	}
 	if tb != nil {
 		tb.Draw(c)
