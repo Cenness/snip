@@ -45,3 +45,18 @@ jobs:
 
       - name: Run Windows tests
         run: go test ./...
+
+      - name: Smoke-test Windows version output
+        shell: pwsh
+        run: |
+          go build -ldflags="-H=windowsgui -X main.version=test" -o snip.exe .
+          $versionOutput = & .\snip.exe --version
+          if ($LASTEXITCODE -ne 0 -or ($versionOutput -join "`n") -ne "snip test") {
+            throw "unexpected --version output: $versionOutput"
+          }
+          $helpOutput = & .\snip.exe --help
+          $helpExitCode = $LASTEXITCODE
+          $helpText = $helpOutput -join "`n"
+          if ($helpExitCode -ne 0 -or $helpText -notmatch "Usage of" -or $helpText -notmatch "-version") {
+            throw "unexpected --help output: $helpText"
+          }

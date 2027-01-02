@@ -7,7 +7,11 @@ import (
 
 var version = "dev"
 
+func versionText() string {
+	return fmt.Sprintf("snip %s", version)
+}
+
 func writeVersion(w io.Writer) error {
-	_, err := fmt.Fprintf(w, "snip %s\n", version)
+	_, err := fmt.Fprintln(w, versionText())
 	return err
 }
