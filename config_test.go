@@ -14,6 +14,9 @@ func TestDefaultConfig(t *testing.T) {
 	if cfg.Hotkey != "Alt+1" || cfg.LinkTemplate != "https://example.com/loc/$1" {
 		t.Fatalf("unexpected defaults: %+v", cfg)
 	}
+	if cfg.Theme != "auto" {
+		t.Fatalf("theme default = %q, want auto", cfg.Theme)
+	}
 	if len(cfg.SFTP.KeyExchanges) == 0 || cfg.SFTP.KeyExchanges[0] != "mlkem768x25519-sha256" {
 		t.Fatalf("PQ key exchange should be preferred: %v", cfg.SFTP.KeyExchanges)
 	}
@@ -22,6 +25,27 @@ func TestDefaultConfig(t *testing.T) {
 	}
 	if c := mustColor(cfg.Editor.Color); c != 0xFFFF4000 {
 		t.Fatalf("color parse: %08x", c)
+	}
+}
+
+func TestLoadConfigTheme(t *testing.T) {
+	for _, mode := range []string{"auto", "light", "dark"} {
+		path := filepath.Join(t.TempDir(), "config.yaml")
+		if err := os.WriteFile(path, []byte("theme: "+mode+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cfg, _, err := LoadConfig(path)
+		if err != nil || cfg.Theme != mode {
+			t.Fatalf("LoadConfig theme %q: cfg=%+v err=%v", mode, cfg, err)
+		}
+	}
+
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("theme: sepia\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := LoadConfig(path); err == nil || !strings.Contains(err.Error(), "theme") {
+		t.Fatalf("invalid theme should be reported, got %v", err)
 	}
 }
 

@@ -16,6 +16,7 @@ type Config struct {
 	Notifications bool      `yaml:"notifications"`
 	SaveDir       string    `yaml:"save_dir"`
 	LinkTemplate  string    `yaml:"link_template"`
+	Theme         string    `yaml:"theme"`
 	Editor        EditorCfg `yaml:"editor"`
 	SFTP          SFTPCfg   `yaml:"sftp"`
 }
@@ -65,6 +66,9 @@ save_dir: ""
 #   $1 = file name without extension, $2 = file name with extension.
 # Screenshot uploads use a generated name; Explorer uploads use the selected file name.
 link_template: "https://example.com/loc/$1"
+
+# UI theme: auto follows the Windows app theme; light or dark forces Loveship.
+theme: auto
 
 editor:
   color: "#FF4000"               # default annotation color (#RRGGBB or #AARRGGBB)
@@ -147,12 +151,21 @@ func LoadConfig(path string) (cfg *Config, created bool, err error) {
 	if err := decoder.Decode(cfg); err != nil {
 		return DefaultConfig(), false, fmt.Errorf("parse %s: %w", path, err)
 	}
-	cfg.normalize()
+	if err := cfg.normalize(); err != nil {
+		return nil, false, fmt.Errorf("parse %s: %w", path, err)
+	}
 	return cfg, false, nil
 }
 
-func (c *Config) normalize() {
+func (c *Config) normalize() error {
 	c.Hotkey = strings.TrimSpace(c.Hotkey)
+	c.Theme = strings.ToLower(strings.TrimSpace(c.Theme))
+	if c.Theme == "" {
+		c.Theme = "auto"
+	}
+	if c.Theme != "auto" && c.Theme != "light" && c.Theme != "dark" {
+		return fmt.Errorf("theme %q is invalid (use auto, light, or dark)", c.Theme)
+	}
 	if c.LinkTemplate == "" {
 		c.LinkTemplate = "https://example.com/loc/$1"
 	}
@@ -185,6 +198,7 @@ func (c *Config) normalize() {
 	if c.SFTP.Port <= 0 {
 		c.SFTP.Port = 22
 	}
+	return nil
 }
 
 // SFTPEnabled reports whether uploads are configured.

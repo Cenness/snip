@@ -20,6 +20,7 @@ const appClassName = "SnipTrayWindow"
 type App struct {
 	cfg         *Config
 	cfgPath     string
+	theme       Theme
 	inst        hinstance
 	hwnd        hwnd
 	nid         notifyIconData
@@ -89,7 +90,11 @@ func runWindows(cfg *Config, cfgPath string, created bool, configErr error) int 
 		logf("could not set per-monitor DPI awareness")
 	}
 
-	app := &App{cfg: cfg, cfgPath: cfgPath, uploader: NewUploader(cfg.SFTP)}
+	theme, themeErr := resolveConfiguredTheme(cfg.Theme)
+	if themeErr != nil {
+		logf("theme: %v", themeErr)
+	}
+	app := &App{cfg: cfg, cfgPath: cfgPath, theme: theme, uploader: NewUploader(cfg.SFTP)}
 	app.hotkeyLabel = cfg.Hotkey
 	theApp = app
 	app.inst = getModuleHandle()
@@ -124,11 +129,13 @@ func runWindows(cfg *Config, cfgPath string, created bool, configErr error) int 
 		return 1
 	}
 
-	app.icon = createAppIcon()
+	app.icon = createAppIcon(app.theme)
 	app.addTrayIcon()
 	app.registerHotkey()
 	if configErr != nil {
 		app.balloon("Configuration error: "+configErr.Error(), true)
+	} else if themeErr != nil {
+		app.balloon("Theme detection failed; using Loveship light: "+themeErr.Error(), true)
 	} else if created {
 		app.balloon("Configuration created: "+cfgPath, false)
 	}
@@ -359,13 +366,13 @@ func (app *App) registerHotkey() {
 }
 
 // createAppIcon draws a simple rounded-square camera icon.
-func createAppIcon() hicon {
+func createAppIcon(theme Theme) hicon {
 	const size = 40
 	img := NewImg(size, size)
 	r := Rect{1, 1, size - 1, size - 1}
 	c := &Canvas{pix: img.Pix, w: size, h: size, keepAlpha: true}
 	// background with alpha from the rounded-rect coverage
-	col := uint32(0xFF2D89EF)
+	col := theme.Color(ColorPrimary50)
 	for y := 0; y < size; y++ {
 		for x := 0; x < size; x++ {
 			d := c.rectSDF(float64(x)+0.5, float64(y)+0.5, r, 9)
