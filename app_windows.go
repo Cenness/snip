@@ -384,7 +384,7 @@ func createAppIcon(theme Theme) hicon {
 			img.Pix[y*size+x] = uint32(int(cov*255))<<24 | col&0xFFFFFF
 		}
 	}
-	white := uint32(0xFFFFFFFF)
+	white := theme.Color(ColorNeutral0)
 	lw := 3.2
 	// viewfinder corners
 	for _, s := range [][2]float64{{1, 1}, {-1, 1}, {1, -1}, {-1, -1}} {
